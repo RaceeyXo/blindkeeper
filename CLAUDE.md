@@ -32,7 +32,7 @@ npm run spike:bsc   # Phase 1 spike against BSC testnet (needs .env)
    - BlindSweep's `pick` (public decryption),
    - SealedAuction's `minBid` and `winner` (public decryption),
    - a user's own balances (user decryption).
-   If another value seems to need decryption, stop and ask the owner. Tests follow the same rule.
+     If another value seems to need decryption, stop and ask the owner. Tests follow the same rule.
 2. **ERC-7984 transfers never revert on insufficient balance; they move zero.** Every release of value must be gated on
    the transfer's encrypted result (the `euint64 transferred` it returns, compared with the amount requested).
 3. **Tests before deploy.** Every contract has mock-mode tests before it is deployed anywhere.

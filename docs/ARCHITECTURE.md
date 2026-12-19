@@ -39,7 +39,7 @@ FHE.makePubliclyDecryptable(pick)
 - Only `pick` is made publicly decryptable. It is either the index of one unhealthy position or `NONE`.
 - The keeper reads `pick` via the relayer (public decryption), and submits the cleartext plus the KMS proof back on
   chain, where `FHE.checkSignatures` verifies it before an auction is opened for that position.
-- What leaks per sweep: whether *some* position in the batch is unhealthy, and which one is the lowest-indexed
+- What leaks per sweep: whether _some_ position in the batch is unhealthy, and which one is the lowest-indexed
   unhealthy one. A liquidation reveals the same thing anyway.
 
 ### SealedAuction (Phase 3)
@@ -59,12 +59,12 @@ FHE.makePubliclyDecryptable(pick)
 
 ## Decryption allow-list
 
-| Value                 | Kind               | Who                  |
-| --------------------- | ------------------ | -------------------- |
-| BlindSweep `pick`     | public decryption  | anyone (via relayer) |
-| Auction `minBid`      | public decryption  | anyone               |
-| Auction `winner`      | public decryption  | anyone               |
-| User's own balances   | user decryption    | that user            |
+| Value               | Kind              | Who                  |
+| ------------------- | ----------------- | -------------------- |
+| BlindSweep `pick`   | public decryption | anyone (via relayer) |
+| Auction `minBid`    | public decryption | anyone               |
+| Auction `winner`    | public decryption | anyone               |
+| User's own balances | user decryption   | that user            |
 
 Nothing else is ever decrypted.
 
