@@ -264,7 +264,13 @@ async function main(): Promise<void> {
         maxOk = n;
         console.log(`  sweepRange(0, ${String(n)}): estimateGas ${String(gas)}`);
       } catch (e) {
-        console.log(`  sweepRange(0, ${String(n)}): reverts (${(/HCU\w+/.exec(String(e)) ?? ['?'])[0]})`);
+        const msg = String(e);
+        const reason = msg.includes('0x77e3c293')
+          ? 'HCUTransactionLimitExceeded'
+          : msg.includes('0xfc344870')
+            ? 'HCUTransactionDepthLimitExceeded'
+            : msg.slice(0, 120);
+        console.log(`  sweepRange(0, ${String(n)}): reverts (${reason})`);
         break;
       }
     }

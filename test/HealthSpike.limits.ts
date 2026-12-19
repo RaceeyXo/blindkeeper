@@ -19,6 +19,10 @@ void describe('HealthSpike limits', async function () {
   const MOCK_MAX_HCU_PER_TX = 20_000_000;
   const MOCK_MAX_HCU_DEPTH_PER_TX = 5_000_000;
   const PROBE_UP_TO = 16;
+  const HCU_ERRORS: Record<string, string> = {
+    '0x77e3c293': 'HCUTransactionLimitExceeded',
+    '0xfc344870': 'HCUTransactionDepthLimitExceeded',
+  };
 
   void it('finds the largest batch a single sweep can cover', async function () {
     const oracle = await viem.deployContract('MockOracle', [owner.account.address, 600n * 10n ** 8n]);
@@ -52,7 +56,8 @@ void describe('HealthSpike limits', async function () {
         );
         maxOk = n;
       } catch (e) {
-        const reason = /HCU\w+/.exec(String(e))?.[0] ?? String(e).slice(0, 80);
+        const selector = /HCU\w*Exceeded|0x[0-9a-f]{8}\b/.exec(String(e))?.[0];
+        const reason = selector === undefined ? String(e).slice(0, 80) : (HCU_ERRORS[selector] ?? selector);
         rows.push(`| ${String(n)} | revert: ${reason} | | | |`);
         break;
       }
