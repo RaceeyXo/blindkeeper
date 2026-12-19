@@ -9,8 +9,7 @@ Each entry: what we chose, why, and the evidence. Newest last. "Prompt" means th
 - The prompt asks for ethers v6 and "the Zama relayer SDK". `@fhevm/sdk` is the relayer SDK's successor (its README
   still calls itself the Relayer SDK) and ships both a viem adapter (`@fhevm/sdk/viem`) and an ethers adapter
   (`@fhevm/sdk/ethers`).
-- Choice: keep the template's viem stack for tests and scripts so we stay on the supported path. Bots can still use
-  ethers v6 through `@fhevm/sdk/ethers` if the owner prefers. **Open question for the owner.**
+- Choice: viem everywhere (tests, scripts, keeper and liquidator bots), confirmed by the owner on 2026-12-19.
 
 ## D-002: Health products are computed in `euint128`
 
