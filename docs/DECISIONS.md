@@ -104,11 +104,12 @@ same per-op costs as the host chain, and caps of **20,000,000 HCU per tx** and *
 - **Largest batch per sweep: 12** under the mock caps. Gas (~470k per position) is far from BSC's block gas limit.
 - Op costs on the live chain (from `HCULimit.sol` 0.5.0): mul128 scalar 696k, lt128 215k, select 55–57k, mul64
   scalar 365k, lt64 146k.
-- **BSC testnet caps are read live** by `scripts/spike-bsc.ts`
-  (`executor.getHCULimitAddress()` → `getMaxHCUPerTx` / `getMaxHCUDepthPerTx` / `getGlobalHCUCapPerBlock`). It
-  predicts the batch size from them and can confirm it with `SPIKE_PROBE_UP_TO=n` (estimateGas only). **Pending: the
-  first live run.**
-- There is also a per-block HCU cap shared by every app on the chain, so several sweeps may not fit in one block.
+- **BSC testnet caps, read live on 2026-12-19** (block 149,464,459): `HCULimit` v0.5.0 at
+  `0x7bDfa66E82659de3e47C6bc69E97B82f7142441E` reports `maxHCUPerTx = 20,000,000`, `maxHCUDepthPerTx = 5,000,000`,
+  `globalHCUCapPerBlock = 281,474,976,710,655` (uint48 max, so no effective per-block cap). These equal the mock
+  caps, so **the largest batch per sweep on BSC testnet is 12**. `scripts/spike-bsc.ts` re-reads them on every run
+  (`executor.getHCULimitAddress()`) and can confirm with `SPIKE_PROBE_UP_TO=n` (estimateGas only).
+- The per-block cap is a protocol setting and could be lowered later; the script prints it.
 
 Options for Phase 2 if 12 is too small (not built yet):
 
