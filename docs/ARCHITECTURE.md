@@ -1,0 +1,78 @@
+# BlindKeeper architecture
+
+> **Draft.** Written by Claude from the kickoff prompt because the repo had no `docs/ARCHITECTURE.md`. The owner should
+> review it. API names below are the ones in the installed `@fhevm/solidity` 0.14.9; see `docs/DECISIONS.md` for where
+> they differ from the kickoff prompt.
+
+## Problem
+
+Confidential lending hides each position's collateral and debt. That breaks liquidation: liquidators can no longer see
+who is undercollateralized. Existing FHE lending demos check health one position at a time and decrypt the result,
+which leaks every position's health on every check.
+
+## Claim
+
+BlindKeeper leaks only what any working liquidation system must leak: **that a position was liquidated, and when.**
+
+## Modules
+
+### LendingMarket (Phase 2)
+
+- One market: collateral cBNB, debt cUSD (both ERC-7984, `euint64` balances, 6 decimals).
+- Encrypted `deposit`, `borrow`, `repay`; per-position encrypted collateral `C` and debt `D`.
+- `seize(position, ...)` is callable only by `SealedAuction`.
+- Price comes from a public oracle (`MockOracle`, 8 decimals). The liquidation threshold `LT` is public, in basis
+  points.
+
+### BlindSweep (Phase 2; spiked in Phase 1 as `HealthSpike`)
+
+For a batch of positions `i = 0..n-1`:
+
+```
+unhealthy_i = C_i * P * LT  <  D_i * 10_000 * PRICE_SCALE        // ebool, computed in euint128
+pick = NONE
+for i = n-1 down to 0:
+    pick = FHE.select(unhealthy_i, i, pick)                       // lowest unhealthy index wins
+FHE.makePubliclyDecryptable(pick)
+```
+
+- Only `pick` is made publicly decryptable. It is either the index of one unhealthy position or `NONE`.
+- The keeper reads `pick` via the relayer (public decryption), and submits the cleartext plus the KMS proof back on
+  chain, where `FHE.checkSignatures` verifies it before an auction is opened for that position.
+- What leaks per sweep: whether *some* position in the batch is unhealthy, and which one is the lowest-indexed
+  unhealthy one. A liquidation reveals the same thing anyway.
+
+### SealedAuction (Phase 3)
+
+- Liquidators post a public bond and submit an encrypted discount bid.
+- Running minimum kept with `FHE.lt` / `FHE.select`, along with the encrypted winner.
+- After close, only `minBid` and `winner` are made publicly decryptable; losing bids never are.
+- Settlement moves value with ERC-7984 transfers and is gated on the transfer's encrypted result (transfers move zero
+  rather than revert on insufficient balance).
+- If nobody bids, a fixed 8% liquidation discount applies.
+
+### Also planned
+
+- Phase 3: two liquidator bots; `PublicLend.sol`, a plaintext twin of the market, used to show what a public market
+  leaks; the "hunter heatmap".
+- Phase 4: split-screen demo page (Next.js), README, verified contracts, video.
+
+## Decryption allow-list
+
+| Value                 | Kind               | Who                  |
+| --------------------- | ------------------ | -------------------- |
+| BlindSweep `pick`     | public decryption  | anyone (via relayer) |
+| Auction `minBid`      | public decryption  | anyone               |
+| Auction `winner`      | public decryption  | anyone               |
+| User's own balances   | user decryption    | that user            |
+
+Nothing else is ever decrypted.
+
+## FHEVM APIs used (0.14.9)
+
+- Network config: `ZamaBscConfig` (`@fhevm/solidity/config/ZamaConfig.sol`).
+- Public decryption: `FHE.makePubliclyDecryptable(handle)` on chain; off chain,
+  `decryptPublicValuesWithSignatures` in `@fhevm/sdk` (relayer `https://relayer.testnet.zama.org` for testnet); back on
+  chain, `FHE.checkSignatures(handlesList, abiEncodedCleartexts, decryptionProof)`.
+- Inputs: `externalEuintXX` + `FHE.fromExternal(handle, inputProof)`.
+- Limits: per-transaction HCU total and depth caps enforced by `HCULimit`.
