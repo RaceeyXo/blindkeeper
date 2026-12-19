@@ -23,3 +23,8 @@ tmp
 coverage.json
 pnpm-lock.yaml
 yarn.lock
+
+# local secrets
+.env
+.env.*
+!.env.example

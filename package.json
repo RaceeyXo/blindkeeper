@@ -45,6 +45,10 @@
   },
   "dependencies": {
     "@fhevm/solidity": "^0.14.9",
+    "@openzeppelin/confidential-contracts": "^0.5.3",
+    "@openzeppelin/contracts": "^5.6.1",
+    "@openzeppelin/contracts-upgradeable": "^5.6.1",
+    "dotenv": "^18.0.10",
     "encrypted-types": "^0.0.4"
   },
   "devDependencies": {
@@ -65,6 +69,9 @@
     "viem": "2.55.19"
   },
   "overrides": {
-    "ws@>=8.0.0 <8.23.0": "^8.23.0"
+    "ws@>=8.0.0 <8.23.0": "^8.23.0",
+    "@openzeppelin/confidential-contracts": {
+      "@fhevm/solidity": "$@fhevm/solidity"
+    }
   }
 }
