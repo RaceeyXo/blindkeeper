@@ -1,0 +1,324 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.27;
+
+import {FHE, ebool, euint64, euint128, externalEuint64} from "@fhevm/solidity/lib/FHE.sol";
+import {ZamaBscConfig} from "@fhevm/solidity/config/ZamaConfig.sol";
+import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
+import {IERC7984} from "@openzeppelin/confidential-contracts/interfaces/IERC7984.sol";
+import {FHESafeMath} from "@openzeppelin/confidential-contracts/utils/FHESafeMath.sol";
+
+interface IPriceFeed {
+    function price() external view returns (uint256);
+}
+
+/// @title LendingMarket
+/// @notice Confidential lending: collateral in cBNB, debt in cUSD, both ERC-7984 (`euint64`, 6 decimals). Every
+///         position's collateral and debt stay encrypted. Health is checked under encryption and nothing is ever
+///         decrypted by this contract.
+/// @dev    healthy  <=>  C * P * LT  >=  D * BPS * PRICE_SCALE
+///         The right-hand side is kept up to date as `debtScaled` (euint128) on every debt change, so a sweep needs
+///         one 128-bit multiplication per position instead of two (docs/DECISIONS.md, D-007/D-010).
+///
+///         ERC-7984 transfers move zero instead of reverting. Every state change is applied with the amount the token
+///         reports as actually transferred, never with the amount requested.
+///
+///         Failure is silent by design: a borrow or withdraw that would leave the position unhealthy (or exceed the
+///         balance or liquidity) moves zero. A revert would leak the position's health.
+///
+///         Users must call `setOperator(market, until)` on cBNB (for deposit) and cUSD (for repay) first.
+contract LendingMarket is ZamaBscConfig, Ownable {
+    uint256 public constant BPS = 10_000;
+    uint256 public constant PRICE_SCALE = 1e8;
+    /// @notice D * DEBT_SCALE is compared with C * P * LT.
+    uint128 public constant DEBT_SCALE = uint128(BPS * PRICE_SCALE);
+
+    struct Position {
+        address owner;
+        euint64 collateral;
+        euint64 debt;
+        /// @dev debt * DEBT_SCALE, kept in step with `debt`.
+        euint128 debtScaled;
+        /// @dev Block of the last change. A sweep result older than this is stale.
+        uint64 lastUpdateBlock;
+        bool flagged;
+    }
+
+    IERC7984 public immutable collateralToken; // cBNB
+    IERC7984 public immutable debtToken; // cUSD
+    IPriceFeed public immutable oracle;
+    /// @notice Liquidation threshold in basis points.
+    uint16 public immutable ltBps;
+
+    address public blindSweep;
+    address public auction;
+
+    Position[] private _positions;
+    /// @notice Position id + 1 (0 = none).
+    mapping(address owner => uint256 idPlusOne) private _idOf;
+
+    event PositionOpened(uint256 indexed id, address indexed owner);
+    /// @notice Emitted on every change. Says THAT the position changed, never by how much.
+    event PositionUpdated(uint256 indexed id, uint8 indexed action);
+    event PositionFlagged(uint256 indexed id, uint256 sweepBlock);
+    event PositionUnflagged(uint256 indexed id);
+    event PositionSeized(uint256 indexed id, address indexed recipient);
+    event BlindSweepSet(address blindSweep);
+    event AuctionSet(address auction);
+
+    uint8 internal constant ACTION_DEPOSIT = 1;
+    uint8 internal constant ACTION_WITHDRAW = 2;
+    uint8 internal constant ACTION_BORROW = 3;
+    uint8 internal constant ACTION_REPAY = 4;
+
+    error InvalidLiquidationThreshold();
+    error AlreadySet();
+    error NotBlindSweep();
+    error NotAuction();
+    error NoPosition(address owner);
+    error UnknownPosition(uint256 id);
+    error PositionIsFlagged(uint256 id);
+    error PositionNotFlagged(uint256 id);
+    error PriceTooLarge(uint256 price);
+
+    constructor(
+        address initialOwner,
+        IERC7984 collateralToken_,
+        IERC7984 debtToken_,
+        IPriceFeed oracle_,
+        uint16 ltBps_
+    ) Ownable(initialOwner) {
+        if (ltBps_ == 0 || ltBps_ > BPS) revert InvalidLiquidationThreshold();
+        collateralToken = collateralToken_;
+        debtToken = debtToken_;
+        oracle = oracle_;
+        ltBps = ltBps_;
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // Wiring (once)
+    // ---------------------------------------------------------------------------------------------------------------
+
+    /// @notice Must be set before the first position is opened: every position grants BlindSweep read access on its
+    ///         health inputs at write time.
+    function setBlindSweep(address blindSweep_) external onlyOwner {
+        if (blindSweep != address(0)) revert AlreadySet();
+        blindSweep = blindSweep_;
+        emit BlindSweepSet(blindSweep_);
+    }
+
+    function setAuction(address auction_) external onlyOwner {
+        if (auction != address(0)) revert AlreadySet();
+        auction = auction_;
+        emit AuctionSet(auction_);
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // User operations
+    // ---------------------------------------------------------------------------------------------------------------
+
+    /// @notice Deposits cBNB collateral. Opens the caller's position on first use.
+    function deposit(externalEuint64 encAmount, bytes calldata inputProof) external {
+        uint256 id = _idOf[msg.sender] == 0 ? _open(msg.sender) : _idOf[msg.sender] - 1;
+        Position storage pos = _live(id);
+
+        euint64 amount = FHE.fromExternal(encAmount, inputProof);
+        FHE.allowTransient(amount, address(collateralToken));
+        euint64 received = collateralToken.confidentialTransferFrom(msg.sender, address(this), amount);
+
+        // Gate on what actually arrived. C + received <= total supply < 2^64.
+        pos.collateral = FHE.add(pos.collateral, received);
+        _touch(id, pos, ACTION_DEPOSIT);
+    }
+
+    /// @notice Withdraws collateral if the position stays healthy. Otherwise moves zero.
+    function withdraw(externalEuint64 encAmount, bytes calldata inputProof) external {
+        uint256 id = _myId();
+        Position storage pos = _live(id);
+
+        euint64 amount = FHE.fromExternal(encAmount, inputProof);
+        (ebool enough, euint64 remaining) = FHESafeMath.tryDecrease(pos.collateral, amount);
+        ebool ok = FHE.and(enough, _isHealthy(remaining, pos.debtScaled, _priceTimesLt()));
+        euint64 toSend = FHE.select(ok, amount, FHE.asEuint64(0));
+
+        FHE.allowTransient(toSend, address(collateralToken));
+        euint64 sent = collateralToken.confidentialTransfer(msg.sender, toSend);
+
+        pos.collateral = FHE.sub(pos.collateral, sent); // sent <= toSend <= collateral
+        _touch(id, pos, ACTION_WITHDRAW);
+    }
+
+    /// @notice Borrows cUSD if the position stays healthy and the market has liquidity. Otherwise moves zero.
+    function borrow(externalEuint64 encAmount, bytes calldata inputProof) external {
+        uint256 id = _myId();
+        Position storage pos = _live(id);
+
+        euint64 amount = FHE.fromExternal(encAmount, inputProof);
+        (ebool noOverflow, euint64 newDebt) = FHESafeMath.tryIncrease(pos.debt, amount);
+        euint128 newDebtScaled = FHE.mul(FHE.asEuint128(newDebt), DEBT_SCALE);
+        ebool ok = FHE.and(noOverflow, _isHealthy(pos.collateral, newDebtScaled, _priceTimesLt()));
+        euint64 toSend = FHE.select(ok, amount, FHE.asEuint64(0));
+
+        FHE.allowTransient(toSend, address(debtToken));
+        euint64 sent = debtToken.confidentialTransfer(msg.sender, toSend);
+
+        // Gate on what actually left: if liquidity was short, sent = 0 and the debt does not grow.
+        pos.debt = FHE.add(pos.debt, sent); // sent <= toSend, and debt + toSend did not overflow when toSend > 0
+        pos.debtScaled = FHE.mul(FHE.asEuint128(pos.debt), DEBT_SCALE);
+        _touch(id, pos, ACTION_BORROW);
+    }
+
+    /// @notice Repays up to the outstanding debt in cUSD.
+    function repay(externalEuint64 encAmount, bytes calldata inputProof) external {
+        uint256 id = _myId();
+        Position storage pos = _live(id);
+
+        euint64 amount = FHE.min(FHE.fromExternal(encAmount, inputProof), pos.debt);
+        FHE.allowTransient(amount, address(debtToken));
+        euint64 received = debtToken.confidentialTransferFrom(msg.sender, address(this), amount);
+
+        pos.debt = FHE.sub(pos.debt, received); // received <= amount <= debt
+        pos.debtScaled = FHE.mul(FHE.asEuint128(pos.debt), DEBT_SCALE);
+        _touch(id, pos, ACTION_REPAY);
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // BlindSweep and auction hooks
+    // ---------------------------------------------------------------------------------------------------------------
+
+    /// @notice Called by BlindSweep with a verified pick. Ignored (returns false) when the position changed at or
+    ///         after the sweep's block, since the sweep then judged stale data.
+    function flag(uint256 id, uint256 sweepBlock) external returns (bool) {
+        if (msg.sender != blindSweep) revert NotBlindSweep();
+        Position storage pos = _get(id);
+        if (pos.flagged || pos.lastUpdateBlock >= sweepBlock) return false;
+        pos.flagged = true;
+        emit PositionFlagged(id, sweepBlock);
+        return true;
+    }
+
+    /// @notice Lets the auction release a flagged position it will not liquidate.
+    function unflag(uint256 id) external {
+        if (msg.sender != auction) revert NotAuction();
+        Position storage pos = _get(id);
+        if (!pos.flagged) revert PositionNotFlagged(id);
+        pos.flagged = false;
+        pos.lastUpdateBlock = uint64(block.number);
+        emit PositionUnflagged(id);
+    }
+
+    /// @notice Moves all collateral of a flagged position to `recipient` and clears its debt. Auction only.
+    /// @dev    Phase 2 shape. SealedAuction (Phase 3) is responsible for collecting the debt repayment from the
+    ///         winner before calling, and for the discount. Returns the collateral actually sent (transient ACL for
+    ///         the auction).
+    function seize(uint256 id, address recipient) external returns (euint64 collateralSent) {
+        if (msg.sender != auction) revert NotAuction();
+        Position storage pos = _get(id);
+        if (!pos.flagged) revert PositionNotFlagged(id);
+
+        FHE.allowTransient(pos.collateral, address(collateralToken));
+        collateralSent = collateralToken.confidentialTransfer(recipient, pos.collateral);
+
+        pos.collateral = FHE.sub(pos.collateral, collateralSent);
+        pos.debt = FHE.asEuint64(0);
+        pos.debtScaled = FHE.asEuint128(0);
+        pos.flagged = false;
+        _touch(id, pos, 0);
+        FHE.allowTransient(collateralSent, msg.sender);
+        emit PositionSeized(id, recipient);
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // Views
+    // ---------------------------------------------------------------------------------------------------------------
+
+    function positionCount() external view returns (uint256) {
+        return _positions.length;
+    }
+
+    function positionIdOf(address owner) external view returns (uint256) {
+        if (_idOf[owner] == 0) revert NoPosition(owner);
+        return _idOf[owner] - 1;
+    }
+
+    /// @notice Public metadata of a position. Amounts are handles: only the owner (and BlindSweep, for the health
+    ///         inputs) may use them.
+    function positionInfo(
+        uint256 id
+    )
+        external
+        view
+        returns (address owner, euint64 collateral, euint64 debt, uint64 lastUpdateBlock, bool flagged)
+    {
+        Position storage pos = _get(id);
+        return (pos.owner, pos.collateral, pos.debt, pos.lastUpdateBlock, pos.flagged);
+    }
+
+    /// @notice What BlindSweep needs per position: C and D * DEBT_SCALE.
+    function healthInputs(uint256 id) external view returns (euint64 collateral, euint128 debtScaled) {
+        Position storage pos = _get(id);
+        return (pos.collateral, pos.debtScaled);
+    }
+
+    /// @notice P * LT for the current price. Reverts if it does not fit in 64 bits (keeps C * k < 2^128).
+    function priceTimesLt() external view returns (uint256) {
+        return _priceTimesLt();
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // Internals
+    // ---------------------------------------------------------------------------------------------------------------
+
+    function _open(address owner) private returns (uint256 id) {
+        id = _positions.length;
+        _positions.push();
+        Position storage pos = _positions[id];
+        pos.owner = owner;
+        pos.collateral = FHE.asEuint64(0);
+        pos.debt = FHE.asEuint64(0);
+        pos.debtScaled = FHE.asEuint128(0);
+        _idOf[owner] = id + 1;
+        emit PositionOpened(id, owner);
+    }
+
+    function _myId() private view returns (uint256) {
+        uint256 idPlusOne = _idOf[msg.sender];
+        if (idPlusOne == 0) revert NoPosition(msg.sender);
+        return idPlusOne - 1;
+    }
+
+    function _get(uint256 id) private view returns (Position storage) {
+        if (id >= _positions.length) revert UnknownPosition(id);
+        return _positions[id];
+    }
+
+    function _live(uint256 id) private view returns (Position storage pos) {
+        pos = _get(id);
+        if (pos.flagged) revert PositionIsFlagged(id);
+    }
+
+    /// @dev Re-grants ACL on the current handles and marks the position as changed.
+    function _touch(uint256 id, Position storage pos, uint8 action) private {
+        FHE.allowThis(pos.collateral);
+        FHE.allowThis(pos.debt);
+        FHE.allowThis(pos.debtScaled);
+        FHE.allow(pos.collateral, pos.owner);
+        FHE.allow(pos.debt, pos.owner);
+        if (blindSweep != address(0)) {
+            FHE.allow(pos.collateral, blindSweep);
+            FHE.allow(pos.debtScaled, blindSweep);
+        }
+        pos.lastUpdateBlock = uint64(block.number);
+        if (action != 0) emit PositionUpdated(id, action);
+    }
+
+    function _priceTimesLt() internal view returns (uint256 k) {
+        uint256 p = oracle.price();
+        k = p * ltBps;
+        if (k > type(uint64).max) revert PriceTooLarge(p);
+    }
+
+    /// @dev C * k >= debtScaled, in euint128. C < 2^64 and k < 2^64, so no wrap.
+    function _isHealthy(euint64 collateral, euint128 debtScaled, uint256 k) internal returns (ebool) {
+        return FHE.ge(FHE.mul(FHE.asEuint128(collateral), uint128(k)), debtScaled);
+    }
+}

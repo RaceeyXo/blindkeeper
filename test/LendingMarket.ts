@@ -1,0 +1,367 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+
+import { network } from 'hardhat';
+
+/**
+ * LendingMarket + BlindSweep in mock mode.
+ *
+ * Decryption rule: the tests decrypt only (a) a user's own token balances, by user decryption, and (b) BlindSweep's
+ * pick, by public decryption. Position collateral and debt are never decrypted: their effects are observed through
+ * balances (what a borrow paid out, what a withdraw returned) and through sweeps.
+ */
+void describe('LendingMarket + BlindSweep', async function () {
+  const { fhevm, viem } = await network.create();
+  const wallets = await viem.getWalletClients();
+  const [owner, alice, bob, auction, liquidator] = wallets;
+  type Wallet = (typeof wallets)[number];
+
+  const UNIT = 10n ** 6n;
+  const USD = 10n ** 8n;
+  const LT_BPS = 8000;
+  const FOREVER = 2n ** 48n - 1n;
+
+  async function setup() {
+    const cBNB = await viem.deployContract('ConfidentialBNB');
+    const cUSD = await viem.deployContract('ConfidentialUSD');
+    const oracle = await viem.deployContract('MockOracle', [owner.account.address, 600n * USD]);
+    const market = await viem.deployContract('LendingMarket', [
+      owner.account.address,
+      cBNB.address,
+      cUSD.address,
+      oracle.address,
+      LT_BPS,
+    ]);
+    const sweep = await viem.deployContract('BlindSweep', [market.address]);
+    await market.write.setBlindSweep([sweep.address]);
+    await market.write.setAuction([auction.account.address]);
+    // Market liquidity: 1,000,000 cUSD.
+    await cUSD.write.mint([market.address, 1_000_000n * UNIT]);
+    return { cBNB, cUSD, oracle, market, sweep };
+  }
+  type Env = Awaited<ReturnType<typeof setup>>;
+
+  async function enc(env: Env, user: Wallet, value: bigint) {
+    return fhevm.helpers.encryptUint64({
+      value,
+      contractAddress: env.market.address,
+      userAddress: user.account.address,
+    });
+  }
+
+  async function balance(token: Env['cBNB'] | Env['cUSD'], user: Wallet) {
+    return fhevm.helpers.decryptUint64({
+      euint64: await token.read.confidentialBalanceOf([user.account.address]),
+      contractAddress: token.address,
+      userAddress: user.account.address,
+    });
+  }
+
+  /** Mints `bnb` cBNB to the user, approves the market on both tokens, and deposits it. */
+  async function depositBnb(env: Env, user: Wallet, bnb: bigint) {
+    await env.cBNB.write.mint([user.account.address, bnb * UNIT]);
+    await env.cBNB.write.setOperator([env.market.address, Number(FOREVER)], { account: user.account });
+    await env.cUSD.write.setOperator([env.market.address, Number(FOREVER)], { account: user.account });
+    const e = await enc(env, user, bnb * UNIT);
+    await env.market.write.deposit([e.externalEuint64, e.inputProof], { account: user.account });
+  }
+
+  async function borrow(env: Env, user: Wallet, usd: bigint) {
+    const e = await enc(env, user, usd * UNIT);
+    await env.market.write.borrow([e.externalEuint64, e.inputProof], { account: user.account });
+  }
+
+  async function repay(env: Env, user: Wallet, usd: bigint) {
+    const e = await enc(env, user, usd * UNIT);
+    await env.market.write.repay([e.externalEuint64, e.inputProof], { account: user.account });
+  }
+
+  async function withdraw(env: Env, user: Wallet, bnb: bigint) {
+    const e = await enc(env, user, bnb * UNIT);
+    await env.market.write.withdraw([e.externalEuint64, e.inputProof], { account: user.account });
+  }
+
+  /** Sweeps a window, publicly decrypts pick, finalizes. Returns the pick and whether a position was flagged. */
+  async function sweepAndFinalize(env: Env, start: bigint, count: bigint, beforeFinalize?: () => Promise<void>) {
+    await env.sweep.write.sweep([start, count]);
+    const requestId = (await env.sweep.read.requestCount()) - 1n;
+    const [, , , , pickHandle] = await env.sweep.read.request([requestId]);
+    const { clearValue, checkSignaturesArgs } = await fhevm.helpers.decryptPublicUint8WithSignatures({
+      euint8: pickHandle,
+    });
+    if (beforeFinalize) await beforeFinalize();
+    await env.sweep.write.finalize([
+      requestId,
+      checkSignaturesArgs.abiEncodedCleartexts,
+      checkSignaturesArgs.decryptionProof,
+    ]);
+    return clearValue;
+  }
+
+  async function isFlagged(env: Env, id: bigint) {
+    const [, , , , flagged] = await env.market.read.positionInfo([id]);
+    return flagged;
+  }
+
+  // ---------------------------------------------------------------------------------------------------------------
+
+  void describe('deposit and borrow', function () {
+    void it('pays out a borrow within the limit', async function () {
+      const env = await setup();
+      await depositBnb(env, alice, 10n); // $6,000 at $600, limit $4,800
+
+      await borrow(env, alice, 4_800n);
+
+      assert.equal(await balance(env.cUSD, alice), 4_800n * UNIT);
+      assert.equal(await balance(env.cBNB, alice), 0n);
+    });
+
+    void it('moves zero (no revert) for a borrow over the limit', async function () {
+      const env = await setup();
+      await depositBnb(env, alice, 10n);
+
+      await borrow(env, alice, 4_800n + 1n);
+
+      assert.equal(await balance(env.cUSD, alice), 0n);
+    });
+
+    void it('does not record debt when the market lacks liquidity', async function () {
+      const cBNB = await viem.deployContract('ConfidentialBNB');
+      const cUSD = await viem.deployContract('ConfidentialUSD');
+      const oracle = await viem.deployContract('MockOracle', [owner.account.address, 600n * USD]);
+      const market = await viem.deployContract('LendingMarket', [
+        owner.account.address,
+        cBNB.address,
+        cUSD.address,
+        oracle.address,
+        LT_BPS,
+      ]);
+      const sweep = await viem.deployContract('BlindSweep', [market.address]);
+      await market.write.setBlindSweep([sweep.address]);
+      const env = { cBNB, cUSD, oracle, market, sweep };
+      await cUSD.write.mint([market.address, 100n * UNIT]); // only $100 of liquidity
+      await depositBnb(env, alice, 10n);
+
+      await borrow(env, alice, 1_000n); // healthy, but the transfer moves zero
+      assert.equal(await balance(cUSD, alice), 0n);
+
+      // If the failed borrow had been recorded, $4,800 would now exceed the limit.
+      await cUSD.write.mint([market.address, 10_000n * UNIT]);
+      await borrow(env, alice, 4_800n);
+      assert.equal(await balance(cUSD, alice), 4_800n * UNIT);
+    });
+
+    void it('moves zero for a deposit larger than the balance', async function () {
+      const env = await setup();
+      await depositBnb(env, alice, 1n);
+      const e = await enc(env, alice, 5n * UNIT); // alice has 0 cBNB left
+      await env.market.write.deposit([e.externalEuint64, e.inputProof], { account: alice.account });
+
+      // Collateral is still 1 BNB: borrowing more than $480 moves zero.
+      await borrow(env, alice, 481n);
+      assert.equal(await balance(env.cUSD, alice), 0n);
+      await borrow(env, alice, 480n);
+      assert.equal(await balance(env.cUSD, alice), 480n * UNIT);
+    });
+  });
+
+  void describe('withdraw and repay', function () {
+    void it('allows a withdraw that keeps the position healthy, refuses one that does not', async function () {
+      const env = await setup();
+      await depositBnb(env, alice, 10n);
+      await borrow(env, alice, 2_400n); // needs 5 BNB at $600
+
+      await withdraw(env, alice, 6n); // would leave 4 BNB: refused
+      assert.equal(await balance(env.cBNB, alice), 0n);
+
+      await withdraw(env, alice, 5n); // leaves exactly 5 BNB: allowed
+      assert.equal(await balance(env.cBNB, alice), 5n * UNIT);
+    });
+
+    void it('full repay frees all collateral', async function () {
+      const env = await setup();
+      await depositBnb(env, alice, 10n);
+      await borrow(env, alice, 4_000n);
+
+      await repay(env, alice, 4_000n);
+      await withdraw(env, alice, 10n);
+
+      assert.equal(await balance(env.cUSD, alice), 0n);
+      assert.equal(await balance(env.cBNB, alice), 10n * UNIT);
+    });
+
+    void it('caps a repay at the outstanding debt', async function () {
+      const env = await setup();
+      await depositBnb(env, alice, 10n);
+      await borrow(env, alice, 1_000n);
+      await env.cUSD.write.mint([alice.account.address, 9_000n * UNIT]); // alice now holds $10,000
+
+      await repay(env, alice, 5_000n);
+
+      assert.equal(await balance(env.cUSD, alice), 9_000n * UNIT);
+    });
+
+    void it('reverts user operations without a position', async function () {
+      const env = await setup();
+      const e = await enc(env, bob, 1n);
+      await viem.assertions.revertWithCustomError(
+        env.market.write.borrow([e.externalEuint64, e.inputProof], { account: bob.account }),
+        env.market,
+        'NoPosition',
+      );
+    });
+  });
+
+  void describe('BlindSweep', function () {
+    void it('finds nobody while all positions are healthy', async function () {
+      const env = await setup();
+      await depositBnb(env, alice, 10n);
+      await borrow(env, alice, 1_000n);
+      await depositBnb(env, bob, 10n);
+      await borrow(env, bob, 4_000n);
+
+      assert.equal(await sweepAndFinalize(env, 0n, 2n), 255);
+      assert.equal(await isFlagged(env, 1n), false);
+    });
+
+    void it('picks and flags the unhealthy position after a price drop', async function () {
+      const env = await setup();
+      await depositBnb(env, alice, 10n);
+      await borrow(env, alice, 1_000n); // unhealthy below $125
+      await depositBnb(env, bob, 10n);
+      await borrow(env, bob, 4_000n); // unhealthy below $500
+
+      await env.oracle.write.setPrice([450n * USD]);
+
+      assert.equal(await sweepAndFinalize(env, 0n, 2n), 1);
+      assert.equal(await isFlagged(env, 0n), false);
+      assert.equal(await isFlagged(env, 1n), true);
+    });
+
+    void it('freezes a flagged position', async function () {
+      const env = await setup();
+      await depositBnb(env, bob, 10n);
+      await borrow(env, bob, 4_000n);
+      await env.oracle.write.setPrice([450n * USD]);
+      await sweepAndFinalize(env, 0n, 1n);
+
+      const e = await enc(env, bob, 1n);
+      for (const call of [
+        env.market.write.borrow([e.externalEuint64, e.inputProof], { account: bob.account }),
+        env.market.write.repay([e.externalEuint64, e.inputProof], { account: bob.account }),
+        env.market.write.withdraw([e.externalEuint64, e.inputProof], { account: bob.account }),
+        env.market.write.deposit([e.externalEuint64, e.inputProof], { account: bob.account }),
+      ]) {
+        await viem.assertions.revertWithCustomError(call, env.market, 'PositionIsFlagged');
+      }
+    });
+
+    void it('ignores a stale result when the position changed after the sweep', async function () {
+      const env = await setup();
+      await depositBnb(env, bob, 10n);
+      await borrow(env, bob, 4_000n);
+      await env.oracle.write.setPrice([450n * USD]);
+
+      const pick = await sweepAndFinalize(env, 0n, 1n, async () => {
+        await repay(env, bob, 1_000n); // bob fixes the position between sweep and finalize
+      });
+
+      assert.equal(pick, 0);
+      assert.equal(await isFlagged(env, 0n), false);
+    });
+
+    void it('verifies the KMS proof and refuses double finalize', async function () {
+      const env = await setup();
+      await depositBnb(env, alice, 1n);
+      await env.sweep.write.sweep([0n, 1n]);
+      const [, , , , handle] = await env.sweep.read.request([0n]);
+      const { checkSignaturesArgs } = await fhevm.helpers.decryptPublicUint8WithSignatures({ euint8: handle });
+      const forged = `0x${0n.toString(16).padStart(64, '0')}` as const;
+
+      await assert.rejects(env.sweep.write.finalize([0n, forged, checkSignaturesArgs.decryptionProof]));
+      await env.sweep.write.finalize([
+        0n,
+        checkSignaturesArgs.abiEncodedCleartexts,
+        checkSignaturesArgs.decryptionProof,
+      ]);
+      await viem.assertions.revertWithCustomError(
+        env.sweep.write.finalize([0n, checkSignaturesArgs.abiEncodedCleartexts, checkSignaturesArgs.decryptionProof]),
+        env.sweep,
+        'AlreadyFinalized',
+      );
+    });
+
+    void it('rejects bad windows', async function () {
+      const env = await setup();
+      await depositBnb(env, alice, 1n);
+      for (const [s, c] of [
+        [0n, 0n],
+        [0n, 2n],
+        [1n, 1n],
+        [0n, 21n],
+      ] as const) {
+        await viem.assertions.revertWithCustomError(env.sweep.write.sweep([s, c]), env.sweep, 'BadWindow');
+      }
+    });
+  });
+
+  void describe('access control and seize', function () {
+    void it('only BlindSweep may flag, only the auction may seize or unflag', async function () {
+      const env = await setup();
+      await depositBnb(env, alice, 1n);
+
+      await viem.assertions.revertWithCustomError(env.market.write.flag([0n, 1n]), env.market, 'NotBlindSweep');
+      await viem.assertions.revertWithCustomError(
+        env.market.write.seize([0n, owner.account.address]),
+        env.market,
+        'NotAuction',
+      );
+      await viem.assertions.revertWithCustomError(env.market.write.unflag([0n]), env.market, 'NotAuction');
+      await viem.assertions.revertWithCustomError(
+        env.market.write.seize([0n, liquidator.account.address], { account: auction.account }),
+        env.market,
+        'PositionNotFlagged',
+      );
+    });
+
+    void it('wiring can be set only once', async function () {
+      const env = await setup();
+      await viem.assertions.revertWithCustomError(
+        env.market.write.setBlindSweep([owner.account.address]),
+        env.market,
+        'AlreadySet',
+      );
+      await viem.assertions.revertWithCustomError(
+        env.market.write.setAuction([owner.account.address]),
+        env.market,
+        'AlreadySet',
+      );
+    });
+
+    void it('seize moves the collateral of a flagged position and resets it', async function () {
+      const env = await setup();
+      await depositBnb(env, bob, 10n);
+      await borrow(env, bob, 4_000n);
+      await env.oracle.write.setPrice([450n * USD]);
+      await sweepAndFinalize(env, 0n, 1n);
+
+      await env.market.write.seize([0n, liquidator.account.address], { account: auction.account });
+
+      assert.equal(await balance(env.cBNB, liquidator), 10n * UNIT);
+      assert.equal(await isFlagged(env, 0n), false);
+      assert.equal(await sweepAndFinalize(env, 0n, 1n), 255); // empty position is healthy
+    });
+
+    void it('unflag releases a position', async function () {
+      const env = await setup();
+      await depositBnb(env, bob, 10n);
+      await borrow(env, bob, 4_000n);
+      await env.oracle.write.setPrice([450n * USD]);
+      await sweepAndFinalize(env, 0n, 1n);
+
+      await env.market.write.unflag([0n], { account: auction.account });
+      assert.equal(await isFlagged(env, 0n), false);
+      await repay(env, bob, 4_000n);
+    });
+  });
+});
