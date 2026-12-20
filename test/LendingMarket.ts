@@ -238,6 +238,21 @@ void describe('LendingMarket + BlindSweep', async function () {
       assert.equal(await isFlagged(env, 1n), true);
     });
 
+    void it('skips flagged positions so they do not mask the next unhealthy one', async function () {
+      const env = await setup();
+      await depositBnb(env, alice, 10n);
+      await borrow(env, alice, 4_000n);
+      await depositBnb(env, bob, 10n);
+      await borrow(env, bob, 4_000n);
+      await env.oracle.write.setPrice([450n * USD]); // both unhealthy
+
+      assert.equal(await sweepAndFinalize(env, 0n, 2n), 0);
+      assert.equal(await sweepAndFinalize(env, 0n, 2n), 1);
+      assert.equal(await sweepAndFinalize(env, 0n, 2n), 255);
+      assert.equal(await isFlagged(env, 0n), true);
+      assert.equal(await isFlagged(env, 1n), true);
+    });
+
     void it('freezes a flagged position', async function () {
       const env = await setup();
       await depositBnb(env, bob, 10n);

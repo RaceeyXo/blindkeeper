@@ -7,13 +7,14 @@ import {ZamaBscConfig} from "@fhevm/solidity/config/ZamaConfig.sol";
 interface ISweepableMarket {
     function positionCount() external view returns (uint256);
     function priceTimesLt() external view returns (uint256);
-    function healthInputs(uint256 id) external view returns (euint64 collateral, euint128 debtScaled);
+    function healthInputs(uint256 id) external view returns (euint64 collateral, euint128 debtScaled, bool flagged);
     function flag(uint256 id, uint256 sweepBlock) external returns (bool);
 }
 
 /// @title BlindSweep
 /// @notice Checks the health of a window of positions under encryption and makes exactly one value publicly
-///         decryptable: `pick`, the offset of the lowest-indexed unhealthy position in the window, or NONE.
+///         decryptable: `pick`, the offset of the lowest-indexed unhealthy, not-yet-flagged position in the window,
+///         or NONE.
 ///         Anyone (a keeper) may sweep and finalize.
 /// @dev    Flow: sweep(start, count) -> relayer public decryption of pick -> finalize(requestId, cleartext, proof).
 ///         finalize checks the KMS signature on chain, then flags the position in the market, unless the position
@@ -62,7 +63,10 @@ contract BlindSweep is ZamaBscConfig {
             unchecked {
                 --j;
             }
-            (euint64 c, euint128 debtScaled) = market.healthInputs(start + j);
+            (euint64 c, euint128 debtScaled, bool flagged) = market.healthInputs(start + j);
+            // A flagged position is already awaiting liquidation (public fact). Skipping it keeps it from masking
+            // the next unhealthy position in the window.
+            if (flagged) continue;
             ebool unhealthy = FHE.lt(FHE.mul(FHE.asEuint128(c), k), debtScaled);
             pick = FHE.select(unhealthy, FHE.asEuint8(uint8(j)), pick); // j < count <= 20
         }

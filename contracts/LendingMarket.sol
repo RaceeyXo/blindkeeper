@@ -253,10 +253,10 @@ contract LendingMarket is ZamaBscConfig, Ownable {
         return (pos.owner, pos.collateral, pos.debt, pos.lastUpdateBlock, pos.flagged);
     }
 
-    /// @notice What BlindSweep needs per position: C and D * DEBT_SCALE.
-    function healthInputs(uint256 id) external view returns (euint64 collateral, euint128 debtScaled) {
+    /// @notice What BlindSweep needs per position: C, D * DEBT_SCALE, and the (public) flagged bit.
+    function healthInputs(uint256 id) external view returns (euint64 collateral, euint128 debtScaled, bool flagged) {
         Position storage pos = _get(id);
-        return (pos.collateral, pos.debtScaled);
+        return (pos.collateral, pos.debtScaled, pos.flagged);
     }
 
     /// @notice P * LT for the current price. Reverts if it does not fit in 64 bits (keeps C * k < 2^128).
