@@ -16,31 +16,35 @@ BlindKeeper leaks only what any working liquidation system must leak: **that a p
 
 ## Modules
 
-### LendingMarket (Phase 2)
+### LendingMarket (`contracts/LendingMarket.sol`)
 
-- One market: collateral cBNB, debt cUSD (both ERC-7984, `euint64` balances, 6 decimals).
-- Encrypted `deposit`, `borrow`, `repay`; per-position encrypted collateral `C` and debt `D`.
-- `seize(position, ...)` is callable only by `SealedAuction`.
-- Price comes from a public oracle (`MockOracle`, 8 decimals). The liquidation threshold `LT` is public, in basis
-  points.
+- One market: collateral cBNB, debt cUSD (both ERC-7984, `euint64` balances, 6 decimals). One position per address.
+- Encrypted `deposit`, `withdraw`, `borrow`, `repay`. Borrow and withdraw are health-checked under encryption and
+  **move zero instead of reverting** when they would leave the position unhealthy (D-011).
+- Per position: encrypted `collateral`, `debt`, `debtScaled = debt * 1e12` (euint128, D-010), and public
+  `lastUpdateBlock` and `flagged`.
+- `flag(id, sweepBlock)` is called only by BlindSweep and is ignored when the result is stale. Flagged positions are
+  frozen (D-012).
+- `seize(id, recipient)` and `unflag(id)` are callable only by the auction (`setAuction`, once).
+- Price comes from a public oracle (`MockOracle`, 8 decimals). `LT` is public, in basis points.
 
-### BlindSweep (Phase 2; spiked in Phase 1 as `HealthSpike`)
+### BlindSweep (`contracts/BlindSweep.sol`)
 
-For a batch of positions `i = 0..n-1`:
+For a window `start .. start+count-1` (count ≤ 20):
 
 ```
-unhealthy_i = C_i * P * LT  <  D_i * 10_000 * PRICE_SCALE        // ebool, computed in euint128
+unhealthy_i = C_i * (P * LT)  <  debtScaled_i                    // ebool, euint128
 pick = NONE
-for i = n-1 down to 0:
-    pick = FHE.select(unhealthy_i, i, pick)                       // lowest unhealthy index wins
+for i = count-1 down to 0, skipping flagged positions:
+    pick = FHE.select(unhealthy_i, i, pick)                      // lowest unhealthy index wins
 FHE.makePubliclyDecryptable(pick)
 ```
 
-- Only `pick` is made publicly decryptable. It is either the index of one unhealthy position or `NONE`.
-- The keeper reads `pick` via the relayer (public decryption), and submits the cleartext plus the KMS proof back on
-  chain, where `FHE.checkSignatures` verifies it before an auction is opened for that position.
-- What leaks per sweep: whether _some_ position in the batch is unhealthy, and which one is the lowest-indexed
-  unhealthy one. A liquidation reveals the same thing anyway.
+- Only `pick` is made publicly decryptable. It is either the offset of one unhealthy position or `NONE`.
+- The keeper (`bots/keeper`) decrypts `pick` through the relayer and calls `finalize(requestId, cleartext, proof)`.
+  That verifies the KMS proof with `FHE.checkSignatures` and flags the position in the market.
+- What leaks per sweep: whether some unflagged position in the window is unhealthy, and which is the lowest-indexed
+  one. A liquidation reveals the same thing anyway.
 
 ### SealedAuction (Phase 3)
 

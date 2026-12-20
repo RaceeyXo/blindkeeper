@@ -126,3 +126,47 @@ Options for Phase 2 if 12 is too small (not built yet):
 
 The repo had neither when Phase 1 began. Both were drafted from the kickoff prompt and marked as drafts for owner
 review.
+
+## D-010: LendingMarket keeps `debtScaled`; BlindSweep `MAX_BATCH = 20`
+
+LendingMarket stores `debtScaled = D * 1e12` as a `euint128` and updates it on every debt change (borrow, repay,
+seize). The borrower pays that one 128-bit multiplication when the debt changes. BlindSweep then needs only
+`mul(C, P·LT) + lt + select` per position.
+
+Measured (`test/BlindSweep.limits.ts`): **966,064 HCU per position**. A 20-position sweep uses 19,321,312 HCU, 6.79M
+gas and 2,011,032 depth. A 21st position would exceed the 20,000,000 per-tx cap, so `MAX_BATCH = 20` (up from 12 in
+the spike).
+
+## D-011: Market behaviour that keeps health private
+
+- **Silent failure.** A borrow or withdraw that would leave the position unhealthy, exceed the balance, or exceed
+  the market's liquidity moves **zero** and does not revert, because a revert would reveal health. Users learn the
+  outcome from their own balance (user decryption).
+- **Gate on the transfer result.** Every state change uses the `euint64` the token reports as actually
+  transferred (D-005). Tests cover a deposit larger than the balance and a borrow larger than the liquidity: neither
+  changes the position.
+- **Repay is capped** at the outstanding debt with `FHE.min` before the transfer, so overpaying takes nothing extra.
+- **Events say that, never how much.** `PositionUpdated(id, action)` names the operation. The function selector of
+  the transaction already reveals that, so the event leaks nothing new.
+
+## D-012: Sweep results go stale; flagged positions are frozen and skipped
+
+- A sweep judges positions at its block. `finalize` happens later, after the relayer decrypts. The market ignores a
+  flag (`flag` returns false) when the position changed at or after the sweep block (`lastUpdateBlock >=
+sweepBlock`). Same-block changes count as stale too, because their order within the block is unknown. The keeper
+  re-sweeps next round.
+- A flagged position is **frozen**: deposit, withdraw, borrow and repay revert with `PositionIsFlagged`, so its owner
+  cannot change it while it waits for liquidation. Being flagged is public anyway: it is the "this position is being
+  liquidated" fact that BlindKeeper accepts leaking.
+- BlindSweep **skips flagged positions**. Otherwise a flagged position, still unhealthy until seized, would win the
+  lowest-index pick forever and hide every other unhealthy position in its window. The keeper re-sweeps a window
+  after each flag until the pick is NONE.
+- The auction resolves a flag with `seize` (moves all collateral to the winner and clears the debt) or `unflag`.
+  **Phase 3 decides** how the winner's repayment and the discount are collected before `seize`. The Phase 2 `seize`
+  is a placeholder shape.
+
+## D-013: The Phase 1 live BSC run is still pending
+
+The owner chose to start Phase 2 before the live run. A throwaway testnet wallet was generated in the session
+sandbox but not funded. It is lost when the sandbox is reclaimed, so a new one must be generated (or the owner's
+own key used) when the run happens. Live HCU caps were read on chain and match the mock (D-007).

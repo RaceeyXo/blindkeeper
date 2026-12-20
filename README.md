@@ -15,15 +15,17 @@ when.
 
 ## Status
 
-**Phase 1 (spike).** `HealthSpike` sweeps a batch of encrypted positions and makes only `pick` publicly decryptable.
-Mock-mode tests pass. The BSC testnet run is still to come.
+**Phase 2 (market, sweep, keeper)** is done in mock mode: 54 tests pass. The live BSC testnet run of the Phase 1 spike
+is still pending.
 
-| Contract                               | What it is                                                          |
-| -------------------------------------- | ------------------------------------------------------------------- |
-| `contracts/MockOracle.sol`             | Public price feed, 8 decimals, owner-only `setPrice`                |
-| `contracts/tokens/ConfidentialUSD.sol` | `cUSD`, ERC-7984 demo token with a faucet                           |
-| `contracts/tokens/ConfidentialBNB.sol` | `cBNB`, ERC-7984 demo token with a faucet                           |
-| `contracts/spikes/HealthSpike.sol`     | Encrypted batch health check plus select-pick, the BlindSweep spike |
+| Contract                                        | What it is                                                              |
+| ----------------------------------------------- | ----------------------------------------------------------------------- |
+| `contracts/LendingMarket.sol`                   | Confidential lending: encrypted deposit, withdraw, borrow, repay        |
+| `contracts/BlindSweep.sol`                      | Encrypted health check over up to 20 positions; only `pick` is revealed |
+| `contracts/MockOracle.sol`                      | Public price feed, 8 decimals, owner-only `setPrice`                    |
+| `contracts/tokens/ConfidentialUSD.sol` / `…BNB` | `cUSD` / `cBNB`, ERC-7984 demo tokens with a faucet                     |
+| `contracts/spikes/HealthSpike.sol`              | Phase 1 spike of the sweep                                              |
+| `bots/keeper/`                                  | Keeper bot: sweep, public decryption via the relayer, finalize          |
 
 ## Requirements
 
@@ -38,7 +40,16 @@ npm test          # mock-mode tests, includes the batch-size limit probe
 npm run lint
 ```
 
-## BSC testnet spike
+## BSC testnet
+
+```bash
+cp .env.example .env   # PRIVATE_KEY (funded with tBNB), BSC_TESTNET_RPC_URL, SEPOLIA_RPC_URL
+npm run compile
+npm run deploy:bsc     # tokens, oracle, market, sweep; writes deployments/bsc-testnet.json
+BLINDSWEEP_ADDRESS=0x... npm run keeper
+```
+
+### Phase 1 spike
 
 ```bash
 cp .env.example .env   # fill in PRIVATE_KEY (funded with tBNB), BSC_TESTNET_RPC_URL, SEPOLIA_RPC_URL
