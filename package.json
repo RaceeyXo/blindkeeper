@@ -40,7 +40,9 @@
     "test": "hardhat test",
     "test:coverage": "hardhat test --coverage",
     "spike:bsc": "node scripts/spike-bsc.ts",
-    "verify:bsc-testnet": "hardhat verify --network bscTestnet"
+    "verify:bsc-testnet": "hardhat verify --network bscTestnet",
+    "keeper": "node bots/keeper/main.ts",
+    "deploy:bsc": "node scripts/deploy-bsc.ts"
   },
   "dependencies": {
     "@fhevm/solidity": "^0.14.9",
