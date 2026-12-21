@@ -48,7 +48,9 @@
     "record:demo": "hardhat run scripts/record-demo.ts",
     "demo:dev": "npm --prefix web run dev",
     "demo:build": "npm --prefix web run build",
-    "verify:bsc": "hardhat run --network bscTestnet scripts/verify-bsc.ts"
+    "verify:bsc": "hardhat run --network bscTestnet scripts/verify-bsc.ts",
+    "seed:bsc": "node scripts/seed-bsc.ts",
+    "price:bsc": "node scripts/price-bsc.ts"
   },
   "dependencies": {
     "@fhevm/solidity": "^0.14.9",

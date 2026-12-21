@@ -98,12 +98,17 @@ export async function connectBscTestnet(privateKeyVar = 'PRIVATE_KEY') {
     throw new Error(`Public decryption timed out: ${String(lastError)}`);
   }
 
-  /** Encrypts one value for `contractAddress`, as this account. */
-  async function encryptOne(type: 'uint16' | 'uint64', value: number | bigint, contractAddress: Hex) {
+  /** Encrypts one value for `contractAddress`, as this account (or as `userAddress`, the account that will send it). */
+  async function encryptOne(
+    type: 'uint16' | 'uint64',
+    value: number | bigint,
+    contractAddress: Hex,
+    userAddress: Hex = account.address,
+  ) {
     const r = await fhevm.encryptValues({
       values: [{ type, value }],
       contractAddress,
-      userAddress: account.address,
+      userAddress,
       options: relayerOptions,
     });
     return { handle: r.encryptedValues[0] as Hex, inputProof: r.inputProof };
