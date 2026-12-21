@@ -1,0 +1,1344 @@
+{
+  "generatedAt": "2026-12-21T15:58:35.606Z",
+  "params": {
+    "ltBps": 8000,
+    "collateralPerBorrower": "10",
+    "publicDiscountBps": 800,
+    "bots": [
+      {
+        "name": "Liquidator A",
+        "strategy": "bids 3.00%"
+      },
+      {
+        "name": "Liquidator B",
+        "strategy": "bids 6.50%"
+      }
+    ]
+  },
+  "frames": [
+    {
+      "title": "Opening book at $600",
+      "events": [],
+      "price": "60000000000",
+      "public": {
+        "positions": [
+          {
+            "name": "Ada",
+            "owner": "0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc",
+            "collateral": "10000000",
+            "debt": "2000000000",
+            "liquidationPrice": "25000000000",
+            "healthy": true,
+            "liquidatedBy": null
+          },
+          {
+            "name": "Ben",
+            "owner": "0x976EA74026E726554dB657fA54763abd0C3a0aa9",
+            "collateral": "10000000",
+            "debt": "3200000000",
+            "liquidationPrice": "40000000000",
+            "healthy": true,
+            "liquidatedBy": null
+          },
+          {
+            "name": "Chioma",
+            "owner": "0x14dC79964da2C08b23698B3D3cc7Ca32193d9955",
+            "collateral": "10000000",
+            "debt": "3800000000",
+            "liquidationPrice": "47500000000",
+            "healthy": true,
+            "liquidatedBy": null
+          },
+          {
+            "name": "Dayo",
+            "owner": "0x23618e81E3f5cdF7f54C3d65f7FBc0aBf5B21E8f",
+            "collateral": "10000000",
+            "debt": "4100000000",
+            "liquidationPrice": "51250000000",
+            "healthy": true,
+            "liquidatedBy": null
+          },
+          {
+            "name": "Emeka",
+            "owner": "0xa0Ee7A142d267C1f36714E4a8F75612F20a79720",
+            "collateral": "10000000",
+            "debt": "4500000000",
+            "liquidationPrice": "56250000000",
+            "healthy": true,
+            "liquidatedBy": null
+          },
+          {
+            "name": "Funmi",
+            "owner": "0xBcd4042DE499D14e55001CcbB24a551F3b954096",
+            "collateral": "10000000",
+            "debt": "4700000000",
+            "liquidationPrice": "58750000000",
+            "healthy": true,
+            "liquidatedBy": null
+          }
+        ],
+        "heatmap": {
+          "liquidatableNow": {
+            "positions": 0,
+            "debtAtRisk": "0",
+            "hunterProfit": "0"
+          },
+          "buckets": [
+            {
+              "priceHigh": "60000000000",
+              "priceLow": "58000000000",
+              "positions": 1,
+              "debtAtRisk": "4700000000",
+              "hunterProfit": "376000000"
+            },
+            {
+              "priceHigh": "58000000000",
+              "priceLow": "56000000000",
+              "positions": 1,
+              "debtAtRisk": "4500000000",
+              "hunterProfit": "360000000"
+            },
+            {
+              "priceHigh": "56000000000",
+              "priceLow": "54000000000",
+              "positions": 0,
+              "debtAtRisk": "0",
+              "hunterProfit": "0"
+            },
+            {
+              "priceHigh": "54000000000",
+              "priceLow": "52000000000",
+              "positions": 0,
+              "debtAtRisk": "0",
+              "hunterProfit": "0"
+            },
+            {
+              "priceHigh": "52000000000",
+              "priceLow": "50000000000",
+              "positions": 1,
+              "debtAtRisk": "4100000000",
+              "hunterProfit": "328000000"
+            },
+            {
+              "priceHigh": "50000000000",
+              "priceLow": "48000000000",
+              "positions": 0,
+              "debtAtRisk": "0",
+              "hunterProfit": "0"
+            },
+            {
+              "priceHigh": "48000000000",
+              "priceLow": "46000000000",
+              "positions": 1,
+              "debtAtRisk": "3800000000",
+              "hunterProfit": "304000000"
+            },
+            {
+              "priceHigh": "46000000000",
+              "priceLow": "44000000000",
+              "positions": 0,
+              "debtAtRisk": "0",
+              "hunterProfit": "0"
+            },
+            {
+              "priceHigh": "44000000000",
+              "priceLow": "42000000000",
+              "positions": 0,
+              "debtAtRisk": "0",
+              "hunterProfit": "0"
+            },
+            {
+              "priceHigh": "42000000000",
+              "priceLow": "40000000000",
+              "positions": 0,
+              "debtAtRisk": "0",
+              "hunterProfit": "0"
+            },
+            {
+              "priceHigh": "40000000000",
+              "priceLow": "38000000000",
+              "positions": 1,
+              "debtAtRisk": "3200000000",
+              "hunterProfit": "256000000"
+            },
+            {
+              "priceHigh": "38000000000",
+              "priceLow": "36000000000",
+              "positions": 0,
+              "debtAtRisk": "0",
+              "hunterProfit": "0"
+            }
+          ]
+        }
+      },
+      "blind": {
+        "positions": [
+          {
+            "id": "0",
+            "name": "Ada",
+            "owner": "0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc",
+            "collateralHandle": "0x95f31c22d3363f7b5f14dca12efd9352472ecbe2ecff0000000000007a690500",
+            "debtHandle": "0x32d658c8b44c6d2bfa0cf29c90ef5a95c00c2d6a16ff0000000000007a690500",
+            "flagged": false,
+            "lastUpdateBlock": "47",
+            "liquidatedBy": null
+          },
+          {
+            "id": "1",
+            "name": "Ben",
+            "owner": "0x976EA74026E726554dB657fA54763abd0C3a0aa9",
+            "collateralHandle": "0x9de5e29bb0aa0da25f38a1fcab4f9704d72a7e0bffff0000000000007a690500",
+            "debtHandle": "0xf1135680627ff7f32b9cb52a22d5caf326d450c657ff0000000000007a690500",
+            "flagged": false,
+            "lastUpdateBlock": "55",
+            "liquidatedBy": null
+          },
+          {
+            "id": "2",
+            "name": "Chioma",
+            "owner": "0x14dC79964da2C08b23698B3D3cc7Ca32193d9955",
+            "collateralHandle": "0x8523337eb58c910d339ad2cc68c2691d8352fe1546ff0000000000007a690500",
+            "debtHandle": "0x26027723328dee293b73698f625b611f9d06dddcc2ff0000000000007a690500",
+            "flagged": false,
+            "lastUpdateBlock": "63",
+            "liquidatedBy": null
+          },
+          {
+            "id": "3",
+            "name": "Dayo",
+            "owner": "0x23618e81E3f5cdF7f54C3d65f7FBc0aBf5B21E8f",
+            "collateralHandle": "0x776bbbd5080e062605394b90edd690f5668179f199ff0000000000007a690500",
+            "debtHandle": "0xd8f60d23e0dffabdb1695e79c386c8f8060c7fe75dff0000000000007a690500",
+            "flagged": false,
+            "lastUpdateBlock": "71",
+            "liquidatedBy": null
+          },
+          {
+            "id": "4",
+            "name": "Emeka",
+            "owner": "0xa0Ee7A142d267C1f36714E4a8F75612F20a79720",
+            "collateralHandle": "0x20f284958abb79cde90201de1389f08fa64a7062c9ff0000000000007a690500",
+            "debtHandle": "0x620c9e5fec03a80425c7556705a3f7adaa13546ee6ff0000000000007a690500",
+            "flagged": false,
+            "lastUpdateBlock": "79",
+            "liquidatedBy": null
+          },
+          {
+            "id": "5",
+            "name": "Funmi",
+            "owner": "0xBcd4042DE499D14e55001CcbB24a551F3b954096",
+            "collateralHandle": "0x905b836ad8047dfee8ee947b0f13372de57910c397ff0000000000007a690500",
+            "debtHandle": "0xd41c4b01b6619f29feab449571e68e518d5c9243a3ff0000000000007a690500",
+            "flagged": false,
+            "lastUpdateBlock": "87",
+            "liquidatedBy": null
+          }
+        ],
+        "flagged": []
+      }
+    },
+    {
+      "title": "BNB falls to $580",
+      "events": [
+        {
+          "side": "public",
+          "kind": "liquidated",
+          "text": "Hunter liquidated Funmi the moment $580 crossed their public trigger ($587.50): repaid $4,700.00, took 8.75 BNB (+$375.99)."
+        },
+        {
+          "side": "blind",
+          "kind": "sweep",
+          "text": "Keeper ran 2 encrypted sweeps over 6 positions. Revealed: position #5 unhealthy. Not by how much."
+        },
+        {
+          "side": "blind",
+          "kind": "open",
+          "text": "Liquidator A opened sealed auction 0 for #5."
+        },
+        {
+          "side": "blind",
+          "kind": "bid",
+          "text": "Liquidator A posted a bond and a sealed bid on #5 (bid 1). The amount is encrypted."
+        },
+        {
+          "side": "blind",
+          "kind": "bid",
+          "text": "Liquidator B posted a bond and a sealed bid on #5 (bid 2). The amount is encrypted."
+        },
+        {
+          "side": "blind",
+          "kind": "close",
+          "text": "Bidding closed on #5; only minBid and winner go to the KMS."
+        },
+        {
+          "side": "blind",
+          "kind": "reveal",
+          "text": "Revealed for #5: winner Liquidator A, discount 3.00%. Losing bids stay sealed."
+        },
+        {
+          "side": "blind",
+          "kind": "liquidated",
+          "text": "Liquidator A settled #5 at 3.00%: repaid the encrypted debt, received encrypted collateral."
+        },
+        {
+          "side": "blind",
+          "kind": "bond",
+          "text": "Liquidator A withdrew its bond from auction 0."
+        },
+        {
+          "side": "blind",
+          "kind": "bond",
+          "text": "Liquidator B withdrew its bond from auction 0."
+        }
+      ],
+      "price": "58000000000",
+      "public": {
+        "positions": [
+          {
+            "name": "Ada",
+            "owner": "0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc",
+            "collateral": "10000000",
+            "debt": "2000000000",
+            "liquidationPrice": "25000000000",
+            "healthy": true,
+            "liquidatedBy": null
+          },
+          {
+            "name": "Ben",
+            "owner": "0x976EA74026E726554dB657fA54763abd0C3a0aa9",
+            "collateral": "10000000",
+            "debt": "3200000000",
+            "liquidationPrice": "40000000000",
+            "healthy": true,
+            "liquidatedBy": null
+          },
+          {
+            "name": "Chioma",
+            "owner": "0x14dC79964da2C08b23698B3D3cc7Ca32193d9955",
+            "collateral": "10000000",
+            "debt": "3800000000",
+            "liquidationPrice": "47500000000",
+            "healthy": true,
+            "liquidatedBy": null
+          },
+          {
+            "name": "Dayo",
+            "owner": "0x23618e81E3f5cdF7f54C3d65f7FBc0aBf5B21E8f",
+            "collateral": "10000000",
+            "debt": "4100000000",
+            "liquidationPrice": "51250000000",
+            "healthy": true,
+            "liquidatedBy": null
+          },
+          {
+            "name": "Emeka",
+            "owner": "0xa0Ee7A142d267C1f36714E4a8F75612F20a79720",
+            "collateral": "10000000",
+            "debt": "4500000000",
+            "liquidationPrice": "56250000000",
+            "healthy": true,
+            "liquidatedBy": null
+          },
+          {
+            "name": "Funmi",
+            "owner": "0xBcd4042DE499D14e55001CcbB24a551F3b954096",
+            "collateral": "1248276",
+            "debt": "0",
+            "liquidationPrice": "0",
+            "healthy": true,
+            "liquidatedBy": "Hunter"
+          }
+        ],
+        "heatmap": {
+          "liquidatableNow": {
+            "positions": 0,
+            "debtAtRisk": "0",
+            "hunterProfit": "0"
+          },
+          "buckets": [
+            {
+              "priceHigh": "58000000000",
+              "priceLow": "56000000000",
+              "positions": 1,
+              "debtAtRisk": "4500000000",
+              "hunterProfit": "360000000"
+            },
+            {
+              "priceHigh": "56000000000",
+              "priceLow": "54000000000",
+              "positions": 0,
+              "debtAtRisk": "0",
+              "hunterProfit": "0"
+            },
+            {
+              "priceHigh": "54000000000",
+              "priceLow": "52000000000",
+              "positions": 0,
+              "debtAtRisk": "0",
+              "hunterProfit": "0"
+            },
+            {
+              "priceHigh": "52000000000",
+              "priceLow": "50000000000",
+              "positions": 1,
+              "debtAtRisk": "4100000000",
+              "hunterProfit": "328000000"
+            },
+            {
+              "priceHigh": "50000000000",
+              "priceLow": "48000000000",
+              "positions": 0,
+              "debtAtRisk": "0",
+              "hunterProfit": "0"
+            },
+            {
+              "priceHigh": "48000000000",
+              "priceLow": "46000000000",
+              "positions": 1,
+              "debtAtRisk": "3800000000",
+              "hunterProfit": "304000000"
+            },
+            {
+              "priceHigh": "46000000000",
+              "priceLow": "44000000000",
+              "positions": 0,
+              "debtAtRisk": "0",
+              "hunterProfit": "0"
+            },
+            {
+              "priceHigh": "44000000000",
+              "priceLow": "42000000000",
+              "positions": 0,
+              "debtAtRisk": "0",
+              "hunterProfit": "0"
+            },
+            {
+              "priceHigh": "42000000000",
+              "priceLow": "40000000000",
+              "positions": 0,
+              "debtAtRisk": "0",
+              "hunterProfit": "0"
+            },
+            {
+              "priceHigh": "40000000000",
+              "priceLow": "38000000000",
+              "positions": 1,
+              "debtAtRisk": "3200000000",
+              "hunterProfit": "256000000"
+            },
+            {
+              "priceHigh": "38000000000",
+              "priceLow": "36000000000",
+              "positions": 0,
+              "debtAtRisk": "0",
+              "hunterProfit": "0"
+            },
+            {
+              "priceHigh": "36000000000",
+              "priceLow": "34000000000",
+              "positions": 0,
+              "debtAtRisk": "0",
+              "hunterProfit": "0"
+            }
+          ]
+        }
+      },
+      "blind": {
+        "positions": [
+          {
+            "id": "0",
+            "name": "Ada",
+            "owner": "0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc",
+            "collateralHandle": "0x95f31c22d3363f7b5f14dca12efd9352472ecbe2ecff0000000000007a690500",
+            "debtHandle": "0x32d658c8b44c6d2bfa0cf29c90ef5a95c00c2d6a16ff0000000000007a690500",
+            "flagged": false,
+            "lastUpdateBlock": "47",
+            "liquidatedBy": null
+          },
+          {
+            "id": "1",
+            "name": "Ben",
+            "owner": "0x976EA74026E726554dB657fA54763abd0C3a0aa9",
+            "collateralHandle": "0x9de5e29bb0aa0da25f38a1fcab4f9704d72a7e0bffff0000000000007a690500",
+            "debtHandle": "0xf1135680627ff7f32b9cb52a22d5caf326d450c657ff0000000000007a690500",
+            "flagged": false,
+            "lastUpdateBlock": "55",
+            "liquidatedBy": null
+          },
+          {
+            "id": "2",
+            "name": "Chioma",
+            "owner": "0x14dC79964da2C08b23698B3D3cc7Ca32193d9955",
+            "collateralHandle": "0x8523337eb58c910d339ad2cc68c2691d8352fe1546ff0000000000007a690500",
+            "debtHandle": "0x26027723328dee293b73698f625b611f9d06dddcc2ff0000000000007a690500",
+            "flagged": false,
+            "lastUpdateBlock": "63",
+            "liquidatedBy": null
+          },
+          {
+            "id": "3",
+            "name": "Dayo",
+            "owner": "0x23618e81E3f5cdF7f54C3d65f7FBc0aBf5B21E8f",
+            "collateralHandle": "0x776bbbd5080e062605394b90edd690f5668179f199ff0000000000007a690500",
+            "debtHandle": "0xd8f60d23e0dffabdb1695e79c386c8f8060c7fe75dff0000000000007a690500",
+            "flagged": false,
+            "lastUpdateBlock": "71",
+            "liquidatedBy": null
+          },
+          {
+            "id": "4",
+            "name": "Emeka",
+            "owner": "0xa0Ee7A142d267C1f36714E4a8F75612F20a79720",
+            "collateralHandle": "0x20f284958abb79cde90201de1389f08fa64a7062c9ff0000000000007a690500",
+            "debtHandle": "0x620c9e5fec03a80425c7556705a3f7adaa13546ee6ff0000000000007a690500",
+            "flagged": false,
+            "lastUpdateBlock": "79",
+            "liquidatedBy": null
+          },
+          {
+            "id": "5",
+            "name": "Funmi",
+            "owner": "0xBcd4042DE499D14e55001CcbB24a551F3b954096",
+            "collateralHandle": "0x52e80a3f72f93d7a830c19911398c8f5ac6c27faa5ff0000000000007a690500",
+            "debtHandle": "0xb56475481375e30bc9e244cff92798305ec88ffa15ff0000000000007a690500",
+            "flagged": false,
+            "lastUpdateBlock": "106",
+            "liquidatedBy": "Liquidator A"
+          }
+        ],
+        "flagged": []
+      }
+    },
+    {
+      "title": "BNB falls to $540",
+      "events": [
+        {
+          "side": "public",
+          "kind": "liquidated",
+          "text": "Hunter liquidated Emeka the moment $540 crossed their public trigger ($562.50): repaid $4,500.00, took 9.00 BNB (+$360.00)."
+        },
+        {
+          "side": "blind",
+          "kind": "sweep",
+          "text": "Keeper ran 2 encrypted sweeps over 6 positions. Revealed: position #4 unhealthy. Not by how much."
+        },
+        {
+          "side": "blind",
+          "kind": "open",
+          "text": "Liquidator A opened sealed auction 1 for #4."
+        },
+        {
+          "side": "blind",
+          "kind": "bid",
+          "text": "Liquidator A posted a bond and a sealed bid on #4 (bid 1). The amount is encrypted."
+        },
+        {
+          "side": "blind",
+          "kind": "bid",
+          "text": "Liquidator B posted a bond and a sealed bid on #4 (bid 2). The amount is encrypted."
+        },
+        {
+          "side": "blind",
+          "kind": "close",
+          "text": "Bidding closed on #4; only minBid and winner go to the KMS."
+        },
+        {
+          "side": "blind",
+          "kind": "reveal",
+          "text": "Revealed for #4: winner Liquidator A, discount 3.00%. Losing bids stay sealed."
+        },
+        {
+          "side": "blind",
+          "kind": "liquidated",
+          "text": "Liquidator A settled #4 at 3.00%: repaid the encrypted debt, received encrypted collateral."
+        },
+        {
+          "side": "blind",
+          "kind": "bond",
+          "text": "Liquidator A withdrew its bond from auction 1."
+        },
+        {
+          "side": "blind",
+          "kind": "bond",
+          "text": "Liquidator B withdrew its bond from auction 1."
+        }
+      ],
+      "price": "54000000000",
+      "public": {
+        "positions": [
+          {
+            "name": "Ada",
+            "owner": "0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc",
+            "collateral": "10000000",
+            "debt": "2000000000",
+            "liquidationPrice": "25000000000",
+            "healthy": true,
+            "liquidatedBy": null
+          },
+          {
+            "name": "Ben",
+            "owner": "0x976EA74026E726554dB657fA54763abd0C3a0aa9",
+            "collateral": "10000000",
+            "debt": "3200000000",
+            "liquidationPrice": "40000000000",
+            "healthy": true,
+            "liquidatedBy": null
+          },
+          {
+            "name": "Chioma",
+            "owner": "0x14dC79964da2C08b23698B3D3cc7Ca32193d9955",
+            "collateral": "10000000",
+            "debt": "3800000000",
+            "liquidationPrice": "47500000000",
+            "healthy": true,
+            "liquidatedBy": null
+          },
+          {
+            "name": "Dayo",
+            "owner": "0x23618e81E3f5cdF7f54C3d65f7FBc0aBf5B21E8f",
+            "collateral": "10000000",
+            "debt": "4100000000",
+            "liquidationPrice": "51250000000",
+            "healthy": true,
+            "liquidatedBy": null
+          },
+          {
+            "name": "Emeka",
+            "owner": "0xa0Ee7A142d267C1f36714E4a8F75612F20a79720",
+            "collateral": "1000000",
+            "debt": "0",
+            "liquidationPrice": "0",
+            "healthy": true,
+            "liquidatedBy": "Hunter"
+          },
+          {
+            "name": "Funmi",
+            "owner": "0xBcd4042DE499D14e55001CcbB24a551F3b954096",
+            "collateral": "1248276",
+            "debt": "0",
+            "liquidationPrice": "0",
+            "healthy": true,
+            "liquidatedBy": "Hunter"
+          }
+        ],
+        "heatmap": {
+          "liquidatableNow": {
+            "positions": 0,
+            "debtAtRisk": "0",
+            "hunterProfit": "0"
+          },
+          "buckets": [
+            {
+              "priceHigh": "54000000000",
+              "priceLow": "52000000000",
+              "positions": 0,
+              "debtAtRisk": "0",
+              "hunterProfit": "0"
+            },
+            {
+              "priceHigh": "52000000000",
+              "priceLow": "50000000000",
+              "positions": 1,
+              "debtAtRisk": "4100000000",
+              "hunterProfit": "328000000"
+            },
+            {
+              "priceHigh": "50000000000",
+              "priceLow": "48000000000",
+              "positions": 0,
+              "debtAtRisk": "0",
+              "hunterProfit": "0"
+            },
+            {
+              "priceHigh": "48000000000",
+              "priceLow": "46000000000",
+              "positions": 1,
+              "debtAtRisk": "3800000000",
+              "hunterProfit": "304000000"
+            },
+            {
+              "priceHigh": "46000000000",
+              "priceLow": "44000000000",
+              "positions": 0,
+              "debtAtRisk": "0",
+              "hunterProfit": "0"
+            },
+            {
+              "priceHigh": "44000000000",
+              "priceLow": "42000000000",
+              "positions": 0,
+              "debtAtRisk": "0",
+              "hunterProfit": "0"
+            },
+            {
+              "priceHigh": "42000000000",
+              "priceLow": "40000000000",
+              "positions": 0,
+              "debtAtRisk": "0",
+              "hunterProfit": "0"
+            },
+            {
+              "priceHigh": "40000000000",
+              "priceLow": "38000000000",
+              "positions": 1,
+              "debtAtRisk": "3200000000",
+              "hunterProfit": "256000000"
+            },
+            {
+              "priceHigh": "38000000000",
+              "priceLow": "36000000000",
+              "positions": 0,
+              "debtAtRisk": "0",
+              "hunterProfit": "0"
+            },
+            {
+              "priceHigh": "36000000000",
+              "priceLow": "34000000000",
+              "positions": 0,
+              "debtAtRisk": "0",
+              "hunterProfit": "0"
+            },
+            {
+              "priceHigh": "34000000000",
+              "priceLow": "32000000000",
+              "positions": 0,
+              "debtAtRisk": "0",
+              "hunterProfit": "0"
+            },
+            {
+              "priceHigh": "32000000000",
+              "priceLow": "30000000000",
+              "positions": 0,
+              "debtAtRisk": "0",
+              "hunterProfit": "0"
+            }
+          ]
+        }
+      },
+      "blind": {
+        "positions": [
+          {
+            "id": "0",
+            "name": "Ada",
+            "owner": "0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc",
+            "collateralHandle": "0x95f31c22d3363f7b5f14dca12efd9352472ecbe2ecff0000000000007a690500",
+            "debtHandle": "0x32d658c8b44c6d2bfa0cf29c90ef5a95c00c2d6a16ff0000000000007a690500",
+            "flagged": false,
+            "lastUpdateBlock": "47",
+            "liquidatedBy": null
+          },
+          {
+            "id": "1",
+            "name": "Ben",
+            "owner": "0x976EA74026E726554dB657fA54763abd0C3a0aa9",
+            "collateralHandle": "0x9de5e29bb0aa0da25f38a1fcab4f9704d72a7e0bffff0000000000007a690500",
+            "debtHandle": "0xf1135680627ff7f32b9cb52a22d5caf326d450c657ff0000000000007a690500",
+            "flagged": false,
+            "lastUpdateBlock": "55",
+            "liquidatedBy": null
+          },
+          {
+            "id": "2",
+            "name": "Chioma",
+            "owner": "0x14dC79964da2C08b23698B3D3cc7Ca32193d9955",
+            "collateralHandle": "0x8523337eb58c910d339ad2cc68c2691d8352fe1546ff0000000000007a690500",
+            "debtHandle": "0x26027723328dee293b73698f625b611f9d06dddcc2ff0000000000007a690500",
+            "flagged": false,
+            "lastUpdateBlock": "63",
+            "liquidatedBy": null
+          },
+          {
+            "id": "3",
+            "name": "Dayo",
+            "owner": "0x23618e81E3f5cdF7f54C3d65f7FBc0aBf5B21E8f",
+            "collateralHandle": "0x776bbbd5080e062605394b90edd690f5668179f199ff0000000000007a690500",
+            "debtHandle": "0xd8f60d23e0dffabdb1695e79c386c8f8060c7fe75dff0000000000007a690500",
+            "flagged": false,
+            "lastUpdateBlock": "71",
+            "liquidatedBy": null
+          },
+          {
+            "id": "4",
+            "name": "Emeka",
+            "owner": "0xa0Ee7A142d267C1f36714E4a8F75612F20a79720",
+            "collateralHandle": "0xd52656e1b2bc53ed4f141f2cab597329142c891d4dff0000000000007a690500",
+            "debtHandle": "0x3b9d941e936ec7126f8281cdb6f49e91e0bfb1c625ff0000000000007a690500",
+            "flagged": false,
+            "lastUpdateBlock": "121",
+            "liquidatedBy": "Liquidator A"
+          },
+          {
+            "id": "5",
+            "name": "Funmi",
+            "owner": "0xBcd4042DE499D14e55001CcbB24a551F3b954096",
+            "collateralHandle": "0x52e80a3f72f93d7a830c19911398c8f5ac6c27faa5ff0000000000007a690500",
+            "debtHandle": "0xb56475481375e30bc9e244cff92798305ec88ffa15ff0000000000007a690500",
+            "flagged": false,
+            "lastUpdateBlock": "106",
+            "liquidatedBy": "Liquidator A"
+          }
+        ],
+        "flagged": []
+      }
+    },
+    {
+      "title": "BNB falls to $500",
+      "events": [
+        {
+          "side": "public",
+          "kind": "liquidated",
+          "text": "Hunter liquidated Dayo the moment $500 crossed their public trigger ($512.50): repaid $4,100.00, took 8.85 BNB (+$328.00)."
+        },
+        {
+          "side": "blind",
+          "kind": "sweep",
+          "text": "Keeper ran 2 encrypted sweeps over 6 positions. Revealed: position #3 unhealthy. Not by how much."
+        },
+        {
+          "side": "blind",
+          "kind": "open",
+          "text": "Liquidator A opened sealed auction 2 for #3."
+        },
+        {
+          "side": "blind",
+          "kind": "bid",
+          "text": "Liquidator A posted a bond and a sealed bid on #3 (bid 1). The amount is encrypted."
+        },
+        {
+          "side": "blind",
+          "kind": "bid",
+          "text": "Liquidator B posted a bond and a sealed bid on #3 (bid 2). The amount is encrypted."
+        },
+        {
+          "side": "blind",
+          "kind": "close",
+          "text": "Bidding closed on #3; only minBid and winner go to the KMS."
+        },
+        {
+          "side": "blind",
+          "kind": "reveal",
+          "text": "Revealed for #3: winner Liquidator A, discount 3.00%. Losing bids stay sealed."
+        },
+        {
+          "side": "blind",
+          "kind": "liquidated",
+          "text": "Liquidator A settled #3 at 3.00%: repaid the encrypted debt, received encrypted collateral."
+        },
+        {
+          "side": "blind",
+          "kind": "bond",
+          "text": "Liquidator A withdrew its bond from auction 2."
+        },
+        {
+          "side": "blind",
+          "kind": "bond",
+          "text": "Liquidator B withdrew its bond from auction 2."
+        }
+      ],
+      "price": "50000000000",
+      "public": {
+        "positions": [
+          {
+            "name": "Ada",
+            "owner": "0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc",
+            "collateral": "10000000",
+            "debt": "2000000000",
+            "liquidationPrice": "25000000000",
+            "healthy": true,
+            "liquidatedBy": null
+          },
+          {
+            "name": "Ben",
+            "owner": "0x976EA74026E726554dB657fA54763abd0C3a0aa9",
+            "collateral": "10000000",
+            "debt": "3200000000",
+            "liquidationPrice": "40000000000",
+            "healthy": true,
+            "liquidatedBy": null
+          },
+          {
+            "name": "Chioma",
+            "owner": "0x14dC79964da2C08b23698B3D3cc7Ca32193d9955",
+            "collateral": "10000000",
+            "debt": "3800000000",
+            "liquidationPrice": "47500000000",
+            "healthy": true,
+            "liquidatedBy": null
+          },
+          {
+            "name": "Dayo",
+            "owner": "0x23618e81E3f5cdF7f54C3d65f7FBc0aBf5B21E8f",
+            "collateral": "1144000",
+            "debt": "0",
+            "liquidationPrice": "0",
+            "healthy": true,
+            "liquidatedBy": "Hunter"
+          },
+          {
+            "name": "Emeka",
+            "owner": "0xa0Ee7A142d267C1f36714E4a8F75612F20a79720",
+            "collateral": "1000000",
+            "debt": "0",
+            "liquidationPrice": "0",
+            "healthy": true,
+            "liquidatedBy": "Hunter"
+          },
+          {
+            "name": "Funmi",
+            "owner": "0xBcd4042DE499D14e55001CcbB24a551F3b954096",
+            "collateral": "1248276",
+            "debt": "0",
+            "liquidationPrice": "0",
+            "healthy": true,
+            "liquidatedBy": "Hunter"
+          }
+        ],
+        "heatmap": {
+          "liquidatableNow": {
+            "positions": 0,
+            "debtAtRisk": "0",
+            "hunterProfit": "0"
+          },
+          "buckets": [
+            {
+              "priceHigh": "50000000000",
+              "priceLow": "48000000000",
+              "positions": 0,
+              "debtAtRisk": "0",
+              "hunterProfit": "0"
+            },
+            {
+              "priceHigh": "48000000000",
+              "priceLow": "46000000000",
+              "positions": 1,
+              "debtAtRisk": "3800000000",
+              "hunterProfit": "304000000"
+            },
+            {
+              "priceHigh": "46000000000",
+              "priceLow": "44000000000",
+              "positions": 0,
+              "debtAtRisk": "0",
+              "hunterProfit": "0"
+            },
+            {
+              "priceHigh": "44000000000",
+              "priceLow": "42000000000",
+              "positions": 0,
+              "debtAtRisk": "0",
+              "hunterProfit": "0"
+            },
+            {
+              "priceHigh": "42000000000",
+              "priceLow": "40000000000",
+              "positions": 0,
+              "debtAtRisk": "0",
+              "hunterProfit": "0"
+            },
+            {
+              "priceHigh": "40000000000",
+              "priceLow": "38000000000",
+              "positions": 1,
+              "debtAtRisk": "3200000000",
+              "hunterProfit": "256000000"
+            },
+            {
+              "priceHigh": "38000000000",
+              "priceLow": "36000000000",
+              "positions": 0,
+              "debtAtRisk": "0",
+              "hunterProfit": "0"
+            },
+            {
+              "priceHigh": "36000000000",
+              "priceLow": "34000000000",
+              "positions": 0,
+              "debtAtRisk": "0",
+              "hunterProfit": "0"
+            },
+            {
+              "priceHigh": "34000000000",
+              "priceLow": "32000000000",
+              "positions": 0,
+              "debtAtRisk": "0",
+              "hunterProfit": "0"
+            },
+            {
+              "priceHigh": "32000000000",
+              "priceLow": "30000000000",
+              "positions": 0,
+              "debtAtRisk": "0",
+              "hunterProfit": "0"
+            },
+            {
+              "priceHigh": "30000000000",
+              "priceLow": "28000000000",
+              "positions": 0,
+              "debtAtRisk": "0",
+              "hunterProfit": "0"
+            },
+            {
+              "priceHigh": "28000000000",
+              "priceLow": "26000000000",
+              "positions": 0,
+              "debtAtRisk": "0",
+              "hunterProfit": "0"
+            }
+          ]
+        }
+      },
+      "blind": {
+        "positions": [
+          {
+            "id": "0",
+            "name": "Ada",
+            "owner": "0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc",
+            "collateralHandle": "0x95f31c22d3363f7b5f14dca12efd9352472ecbe2ecff0000000000007a690500",
+            "debtHandle": "0x32d658c8b44c6d2bfa0cf29c90ef5a95c00c2d6a16ff0000000000007a690500",
+            "flagged": false,
+            "lastUpdateBlock": "47",
+            "liquidatedBy": null
+          },
+          {
+            "id": "1",
+            "name": "Ben",
+            "owner": "0x976EA74026E726554dB657fA54763abd0C3a0aa9",
+            "collateralHandle": "0x9de5e29bb0aa0da25f38a1fcab4f9704d72a7e0bffff0000000000007a690500",
+            "debtHandle": "0xf1135680627ff7f32b9cb52a22d5caf326d450c657ff0000000000007a690500",
+            "flagged": false,
+            "lastUpdateBlock": "55",
+            "liquidatedBy": null
+          },
+          {
+            "id": "2",
+            "name": "Chioma",
+            "owner": "0x14dC79964da2C08b23698B3D3cc7Ca32193d9955",
+            "collateralHandle": "0x8523337eb58c910d339ad2cc68c2691d8352fe1546ff0000000000007a690500",
+            "debtHandle": "0x26027723328dee293b73698f625b611f9d06dddcc2ff0000000000007a690500",
+            "flagged": false,
+            "lastUpdateBlock": "63",
+            "liquidatedBy": null
+          },
+          {
+            "id": "3",
+            "name": "Dayo",
+            "owner": "0x23618e81E3f5cdF7f54C3d65f7FBc0aBf5B21E8f",
+            "collateralHandle": "0x8fad99caa89bd682b81fbe87216a5c5e4b01093769ff0000000000007a690500",
+            "debtHandle": "0x6cff7e9b4d887f43f84a7b31c120ee174c534a11f8ff0000000000007a690500",
+            "flagged": false,
+            "lastUpdateBlock": "136",
+            "liquidatedBy": "Liquidator A"
+          },
+          {
+            "id": "4",
+            "name": "Emeka",
+            "owner": "0xa0Ee7A142d267C1f36714E4a8F75612F20a79720",
+            "collateralHandle": "0xd52656e1b2bc53ed4f141f2cab597329142c891d4dff0000000000007a690500",
+            "debtHandle": "0x3b9d941e936ec7126f8281cdb6f49e91e0bfb1c625ff0000000000007a690500",
+            "flagged": false,
+            "lastUpdateBlock": "121",
+            "liquidatedBy": "Liquidator A"
+          },
+          {
+            "id": "5",
+            "name": "Funmi",
+            "owner": "0xBcd4042DE499D14e55001CcbB24a551F3b954096",
+            "collateralHandle": "0x52e80a3f72f93d7a830c19911398c8f5ac6c27faa5ff0000000000007a690500",
+            "debtHandle": "0xb56475481375e30bc9e244cff92798305ec88ffa15ff0000000000007a690500",
+            "flagged": false,
+            "lastUpdateBlock": "106",
+            "liquidatedBy": "Liquidator A"
+          }
+        ],
+        "flagged": []
+      }
+    },
+    {
+      "title": "BNB falls to $460",
+      "events": [
+        {
+          "side": "public",
+          "kind": "liquidated",
+          "text": "Hunter liquidated Chioma the moment $460 crossed their public trigger ($475.00): repaid $3,800.00, took 8.92 BNB (+$303.99)."
+        },
+        {
+          "side": "blind",
+          "kind": "sweep",
+          "text": "Keeper ran 2 encrypted sweeps over 6 positions. Revealed: position #2 unhealthy. Not by how much."
+        },
+        {
+          "side": "blind",
+          "kind": "open",
+          "text": "Liquidator A opened sealed auction 3 for #2."
+        },
+        {
+          "side": "blind",
+          "kind": "bid",
+          "text": "Liquidator A posted a bond and a sealed bid on #2 (bid 1). The amount is encrypted."
+        },
+        {
+          "side": "blind",
+          "kind": "bid",
+          "text": "Liquidator B posted a bond and a sealed bid on #2 (bid 2). The amount is encrypted."
+        },
+        {
+          "side": "blind",
+          "kind": "close",
+          "text": "Bidding closed on #2; only minBid and winner go to the KMS."
+        },
+        {
+          "side": "blind",
+          "kind": "reveal",
+          "text": "Revealed for #2: winner Liquidator A, discount 3.00%. Losing bids stay sealed."
+        },
+        {
+          "side": "blind",
+          "kind": "liquidated",
+          "text": "Liquidator A settled #2 at 3.00%: repaid the encrypted debt, received encrypted collateral."
+        },
+        {
+          "side": "blind",
+          "kind": "bond",
+          "text": "Liquidator A withdrew its bond from auction 3."
+        },
+        {
+          "side": "blind",
+          "kind": "bond",
+          "text": "Liquidator B withdrew its bond from auction 3."
+        }
+      ],
+      "price": "46000000000",
+      "public": {
+        "positions": [
+          {
+            "name": "Ada",
+            "owner": "0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc",
+            "collateral": "10000000",
+            "debt": "2000000000",
+            "liquidationPrice": "25000000000",
+            "healthy": true,
+            "liquidatedBy": null
+          },
+          {
+            "name": "Ben",
+            "owner": "0x976EA74026E726554dB657fA54763abd0C3a0aa9",
+            "collateral": "10000000",
+            "debt": "3200000000",
+            "liquidationPrice": "40000000000",
+            "healthy": true,
+            "liquidatedBy": null
+          },
+          {
+            "name": "Chioma",
+            "owner": "0x14dC79964da2C08b23698B3D3cc7Ca32193d9955",
+            "collateral": "1078261",
+            "debt": "0",
+            "liquidationPrice": "0",
+            "healthy": true,
+            "liquidatedBy": "Hunter"
+          },
+          {
+            "name": "Dayo",
+            "owner": "0x23618e81E3f5cdF7f54C3d65f7FBc0aBf5B21E8f",
+            "collateral": "1144000",
+            "debt": "0",
+            "liquidationPrice": "0",
+            "healthy": true,
+            "liquidatedBy": "Hunter"
+          },
+          {
+            "name": "Emeka",
+            "owner": "0xa0Ee7A142d267C1f36714E4a8F75612F20a79720",
+            "collateral": "1000000",
+            "debt": "0",
+            "liquidationPrice": "0",
+            "healthy": true,
+            "liquidatedBy": "Hunter"
+          },
+          {
+            "name": "Funmi",
+            "owner": "0xBcd4042DE499D14e55001CcbB24a551F3b954096",
+            "collateral": "1248276",
+            "debt": "0",
+            "liquidationPrice": "0",
+            "healthy": true,
+            "liquidatedBy": "Hunter"
+          }
+        ],
+        "heatmap": {
+          "liquidatableNow": {
+            "positions": 0,
+            "debtAtRisk": "0",
+            "hunterProfit": "0"
+          },
+          "buckets": [
+            {
+              "priceHigh": "46000000000",
+              "priceLow": "44000000000",
+              "positions": 0,
+              "debtAtRisk": "0",
+              "hunterProfit": "0"
+            },
+            {
+              "priceHigh": "44000000000",
+              "priceLow": "42000000000",
+              "positions": 0,
+              "debtAtRisk": "0",
+              "hunterProfit": "0"
+            },
+            {
+              "priceHigh": "42000000000",
+              "priceLow": "40000000000",
+              "positions": 0,
+              "debtAtRisk": "0",
+              "hunterProfit": "0"
+            },
+            {
+              "priceHigh": "40000000000",
+              "priceLow": "38000000000",
+              "positions": 1,
+              "debtAtRisk": "3200000000",
+              "hunterProfit": "256000000"
+            },
+            {
+              "priceHigh": "38000000000",
+              "priceLow": "36000000000",
+              "positions": 0,
+              "debtAtRisk": "0",
+              "hunterProfit": "0"
+            },
+            {
+              "priceHigh": "36000000000",
+              "priceLow": "34000000000",
+              "positions": 0,
+              "debtAtRisk": "0",
+              "hunterProfit": "0"
+            },
+            {
+              "priceHigh": "34000000000",
+              "priceLow": "32000000000",
+              "positions": 0,
+              "debtAtRisk": "0",
+              "hunterProfit": "0"
+            },
+            {
+              "priceHigh": "32000000000",
+              "priceLow": "30000000000",
+              "positions": 0,
+              "debtAtRisk": "0",
+              "hunterProfit": "0"
+            },
+            {
+              "priceHigh": "30000000000",
+              "priceLow": "28000000000",
+              "positions": 0,
+              "debtAtRisk": "0",
+              "hunterProfit": "0"
+            },
+            {
+              "priceHigh": "28000000000",
+              "priceLow": "26000000000",
+              "positions": 0,
+              "debtAtRisk": "0",
+              "hunterProfit": "0"
+            },
+            {
+              "priceHigh": "26000000000",
+              "priceLow": "24000000000",
+              "positions": 1,
+              "debtAtRisk": "2000000000",
+              "hunterProfit": "160000000"
+            },
+            {
+              "priceHigh": "24000000000",
+              "priceLow": "22000000000",
+              "positions": 0,
+              "debtAtRisk": "0",
+              "hunterProfit": "0"
+            }
+          ]
+        }
+      },
+      "blind": {
+        "positions": [
+          {
+            "id": "0",
+            "name": "Ada",
+            "owner": "0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc",
+            "collateralHandle": "0x95f31c22d3363f7b5f14dca12efd9352472ecbe2ecff0000000000007a690500",
+            "debtHandle": "0x32d658c8b44c6d2bfa0cf29c90ef5a95c00c2d6a16ff0000000000007a690500",
+            "flagged": false,
+            "lastUpdateBlock": "47",
+            "liquidatedBy": null
+          },
+          {
+            "id": "1",
+            "name": "Ben",
+            "owner": "0x976EA74026E726554dB657fA54763abd0C3a0aa9",
+            "collateralHandle": "0x9de5e29bb0aa0da25f38a1fcab4f9704d72a7e0bffff0000000000007a690500",
+            "debtHandle": "0xf1135680627ff7f32b9cb52a22d5caf326d450c657ff0000000000007a690500",
+            "flagged": false,
+            "lastUpdateBlock": "55",
+            "liquidatedBy": null
+          },
+          {
+            "id": "2",
+            "name": "Chioma",
+            "owner": "0x14dC79964da2C08b23698B3D3cc7Ca32193d9955",
+            "collateralHandle": "0x7368d05b8efc47c236b30b2f30c12833ba6754bc6eff0000000000007a690500",
+            "debtHandle": "0x1334fc0c864f80aaaa5993a417aada16d418602440ff0000000000007a690500",
+            "flagged": false,
+            "lastUpdateBlock": "151",
+            "liquidatedBy": "Liquidator A"
+          },
+          {
+            "id": "3",
+            "name": "Dayo",
+            "owner": "0x23618e81E3f5cdF7f54C3d65f7FBc0aBf5B21E8f",
+            "collateralHandle": "0x8fad99caa89bd682b81fbe87216a5c5e4b01093769ff0000000000007a690500",
+            "debtHandle": "0x6cff7e9b4d887f43f84a7b31c120ee174c534a11f8ff0000000000007a690500",
+            "flagged": false,
+            "lastUpdateBlock": "136",
+            "liquidatedBy": "Liquidator A"
+          },
+          {
+            "id": "4",
+            "name": "Emeka",
+            "owner": "0xa0Ee7A142d267C1f36714E4a8F75612F20a79720",
+            "collateralHandle": "0xd52656e1b2bc53ed4f141f2cab597329142c891d4dff0000000000007a690500",
+            "debtHandle": "0x3b9d941e936ec7126f8281cdb6f49e91e0bfb1c625ff0000000000007a690500",
+            "flagged": false,
+            "lastUpdateBlock": "121",
+            "liquidatedBy": "Liquidator A"
+          },
+          {
+            "id": "5",
+            "name": "Funmi",
+            "owner": "0xBcd4042DE499D14e55001CcbB24a551F3b954096",
+            "collateralHandle": "0x52e80a3f72f93d7a830c19911398c8f5ac6c27faa5ff0000000000007a690500",
+            "debtHandle": "0xb56475481375e30bc9e244cff92798305ec88ffa15ff0000000000007a690500",
+            "flagged": false,
+            "lastUpdateBlock": "106",
+            "liquidatedBy": "Liquidator A"
+          }
+        ],
+        "flagged": []
+      }
+    }
+  ],
+  "summary": {
+    "hunterBnb": "35529463",
+    "liquidators": [
+      {
+        "name": "Liquidator A",
+        "strategy": "bids 3.00%",
+        "cbnb": "33884579"
+      },
+      {
+        "name": "Liquidator B",
+        "strategy": "bids 6.50%",
+        "cbnb": "0"
+      }
+    ]
+  }
+}

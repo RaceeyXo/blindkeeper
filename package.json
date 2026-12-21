@@ -44,7 +44,8 @@
     "keeper": "node bots/keeper/main.ts",
     "deploy:bsc": "node scripts/deploy-bsc.ts",
     "liquidator": "node bots/liquidator/main.ts",
-    "heatmap": "node scripts/heatmap.ts"
+    "heatmap": "node scripts/heatmap.ts",
+    "record:demo": "hardhat run scripts/record-demo.ts"
   },
   "dependencies": {
     "@fhevm/solidity": "^0.14.9",
