@@ -77,7 +77,7 @@ void describe('SealedAuction', async function () {
 
     async function bid(user: Wallet, auctionId: bigint, discountBps: number) {
       const b = await encFor(auction.address, user).u16(discountBps);
-      await auction.write.bid([auctionId, b.externalEuint16, b.inputProof], { account: user.account, value: BOND });
+      return auction.write.bid([auctionId, b.externalEuint16, b.inputProof], { account: user.account, value: BOND });
     }
 
     /** close -> public decryption of (minBid, winner) -> finalizeClose. */
@@ -271,5 +271,24 @@ void describe('SealedAuction', async function () {
     await env.auction.write.settle([0n], { account: l1.account });
 
     await viem.assertions.revertWithCustomError(env.auction.write.open([0n]), env.auction, 'NotFlagged');
+  });
+
+  void it('bid and settle stay far inside the per-transaction HCU caps', async function () {
+    const env = await setup();
+    await env.auction.write.open([0n]);
+    const first = await fhevm.computeTransactionHCU(await env.bid(l1, 0n, 900));
+    const second = await fhevm.computeTransactionHCU(await env.bid(l2, 0n, 300));
+    await env.closeAndReveal(0n);
+    const settle = await fhevm.computeTransactionHCU(await env.auction.write.settle([0n], { account: l2.account }));
+
+    for (const [name, m] of [
+      ['first bid', first],
+      ['second bid', second],
+      ['settle', settle],
+    ] as const) {
+      console.log(`      ${name}: ${String(m.globalHCU)} HCU, depth ${String(m.maxHCUDepth)}`);
+      assert.ok(m.globalHCU < 20_000_000);
+      assert.ok(m.maxHCUDepth < 5_000_000);
+    }
   });
 });
