@@ -42,7 +42,8 @@
     "spike:bsc": "node scripts/spike-bsc.ts",
     "verify:bsc-testnet": "hardhat verify --network bscTestnet",
     "keeper": "node bots/keeper/main.ts",
-    "deploy:bsc": "node scripts/deploy-bsc.ts"
+    "deploy:bsc": "node scripts/deploy-bsc.ts",
+    "liquidator": "node bots/liquidator/main.ts"
   },
   "dependencies": {
     "@fhevm/solidity": "^0.14.9",

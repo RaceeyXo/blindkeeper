@@ -21,14 +21,21 @@ export function env(name: string): string {
   return v;
 }
 
+/** Reads deployments/bsc-testnet.json written by `npm run deploy:bsc`. */
+export function deployment(): Record<string, Hex> {
+  const file = join(import.meta.dirname, '..', '..', 'deployments', 'bsc-testnet.json');
+  return JSON.parse(readFileSync(file, 'utf8')) as Record<string, Hex>;
+}
+
 /** Reads a compiled artifact (run `npm run compile` first). */
 export function artifact(sourcePath: string, name: string): { abi: Abi; bytecode: Hex } {
   const file = join(import.meta.dirname, '..', '..', 'artifacts', 'contracts', sourcePath, `${name}.json`);
   return JSON.parse(readFileSync(file, 'utf8')) as { abi: Abi; bytecode: Hex };
 }
 
-export async function connectBscTestnet() {
-  const account = privateKeyToAccount(env('PRIVATE_KEY') as Hex);
+/** @param privateKeyVar env var holding the key (default PRIVATE_KEY; bots can use their own). */
+export async function connectBscTestnet(privateKeyVar = 'PRIVATE_KEY') {
+  const account = privateKeyToAccount(env(privateKeyVar) as Hex);
   const chain = defineChain({ ...bscTestnet, rpcUrls: { default: { http: [env('BSC_TESTNET_RPC_URL')] } } });
   const publicClient = createPublicClient({ chain, transport: http() });
   const walletClient = createWalletClient({ account, chain, transport: http() });
@@ -72,5 +79,44 @@ export async function connectBscTestnet() {
     throw new Error(`Public decryption timed out: ${String(lastError)}`);
   }
 
-  return { account, publicClient, walletClient, fhevm, relayerOptions, decryptPick };
+  /** Public decryption of several handles with the KMS proof, retrying like decryptPick. */
+  async function decryptPublicWithProof(handles: Hex[], timeoutMs = 10 * 60_000, retryMs = 5_000) {
+    const t0 = Date.now();
+    let lastError: unknown;
+    while (Date.now() - t0 < timeoutMs) {
+      try {
+        const r = await fhevm.decryptPublicValuesWithSignatures({ encryptedValues: handles, options: relayerOptions });
+        return {
+          abiEncodedCleartexts: r.checkSignaturesArgs.abiEncodedCleartexts,
+          decryptionProof: r.checkSignaturesArgs.decryptionProof,
+        };
+      } catch (e) {
+        lastError = e;
+        await new Promise((r) => setTimeout(r, retryMs));
+      }
+    }
+    throw new Error(`Public decryption timed out: ${String(lastError)}`);
+  }
+
+  /** Encrypts one value for `contractAddress`, as this account. */
+  async function encryptOne(type: 'uint16' | 'uint64', value: number | bigint, contractAddress: Hex) {
+    const r = await fhevm.encryptValues({
+      values: [{ type, value }],
+      contractAddress,
+      userAddress: account.address,
+      options: relayerOptions,
+    });
+    return { handle: r.encryptedValues[0] as Hex, inputProof: r.inputProof };
+  }
+
+  return {
+    account,
+    publicClient,
+    walletClient,
+    fhevm,
+    relayerOptions,
+    decryptPick,
+    decryptPublicWithProof,
+    encryptOne,
+  };
 }
