@@ -1,79 +1,152 @@
 # BlindKeeper
 
-A liquidation layer for confidential (FHE) lending markets on BNB Chain, built with Zama FHEVM. Entry for the Zama
-track of the BNB Chain Privacy Hackathon.
+**Liquidations for confidential lending, without the leaks.** Built with Zama FHEVM on BNB Chain for the Zama track
+of the BNB Chain Privacy Hackathon.
 
-Confidential lending hides collateral and debt, which also hides who is undercollateralized. BlindKeeper checks the
-health of a whole batch of positions under encryption and reveals only one thing: the index of one unhealthy position,
-or NONE. Liquidators then bid encrypted discounts in a sealed auction, and losing bids are never decrypted.
+Confidential lending hides each position's collateral and debt. That also hides who is undercollateralized, so nobody
+can liquidate, and the market goes insolvent. The usual fix decrypts positions to check them, and that throws the
+privacy away. BlindKeeper checks health under encryption and sells unhealthy positions in a sealed-bid auction.
 
 **Claim:** BlindKeeper leaks only what any working liquidation system must leak: that a position was liquidated, and
 when.
 
-- Design: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
-- Decisions and measured limits: [`docs/DECISIONS.md`](docs/DECISIONS.md)
+## How it works
 
-## Status
+```
+ price drops
+     │
+     ▼
+ BlindSweep.sweep(window of ≤ 20 positions)            all under FHE, nothing decrypted
+   unhealthy_i = C_i · P · LT  <  D_i · 1e4 · 1e8          (euint128)
+   pick = lowest unhealthy index, or NONE                   (FHE.select chain)
+   makePubliclyDecryptable(pick)                            ◄── the only value revealed
+     │  keeper: relayer decrypts pick, KMS signs
+     ▼
+ BlindSweep.finalize(pick, proof) ──► LendingMarket.flag(position)   (frozen until liquidated)
+     │
+     ▼
+ SealedAuction  open ─► bid* (public bond + encrypted discount) ─► close
+   running min with FHE.lt / FHE.select; winner kept as an eaddress
+   reveal only minBid and winner (KMS proof); losing bids are never decrypted
+     │
+     ▼
+ LendingMarket.liquidate(winner, discount)
+   pull the encrypted debt from the winner, then release
+   min(C, D · (1 + discount) / P) collateral only if the debt actually arrived   (gated on the ERC-7984 result)
+   leftover collateral stays with the borrower
+   no bids, or the winner doesn't settle in time: anyone liquidates at a fixed 8%
+```
 
-**Phase 3 (auction, liquidators, public twin, heatmap)** is done in mock mode. The live BSC testnet run is still
-pending.
+What each party can learn:
 
-| Contract                                        | What it is                                                              |
-| ----------------------------------------------- | ----------------------------------------------------------------------- |
-| `contracts/LendingMarket.sol`                   | Confidential lending: encrypted deposit, withdraw, borrow, repay        |
-| `contracts/BlindSweep.sol`                      | Encrypted health check over up to 20 positions; only `pick` is revealed |
-| `contracts/MockOracle.sol`                      | Public price feed, 8 decimals, owner-only `setPrice`                    |
-| `contracts/tokens/ConfidentialUSD.sol` / `…BNB` | `cUSD` / `cBNB`, ERC-7984 demo tokens with a faucet                     |
-| `contracts/spikes/HealthSpike.sol`              | Phase 1 spike of the sweep                                              |
-| `contracts/SealedAuction.sol`                   | Sealed-bid liquidation auction; only `minBid` and `winner` are revealed |
-| `contracts/public/PublicLend.sol`               | Plaintext twin of the market, for comparison                            |
-| `bots/keeper/`                                  | Keeper bot: sweep, public decryption via the relayer, finalize          |
-| `bots/liquidator/`                              | Liquidator bots: open, bid, reveal, settle, by strategy                 |
-| `bots/hunter/`                                  | Hunter heatmap: what a hunter can see in each market                    |
+| Fact                                          | Public market | BlindKeeper |
+| --------------------------------------------- | ------------- | ----------- |
+| Who has a position                            | public        | public      |
+| Collateral and debt of each position          | public        | hidden      |
+| Exact price that liquidates each position     | public        | hidden      |
+| Which positions are close to liquidation      | public        | hidden      |
+| That a position is being liquidated, and when | public        | public      |
+| Liquidators' losing bids                      | –             | hidden      |
+| Winning liquidator and discount               | public        | public      |
 
-## Requirements
+Decrypted, ever: BlindSweep's `pick`, the auction's `minBid` and `winner` (public decryption), and each user's own
+balances (user decryption). Nothing else, including in tests.
 
-- Node.js 22.23.4 or later
+## Demo
+
+`web/` is a split-screen page: one BNB crash hitting two markets with the same six borrowers. In PublicLend
+(transparent), a hunter reads every liquidation price and takes the fixed 8% the moment each is crossed. In
+BlindKeeper, the same positions are ciphertext handles. The keeper's sweeps reveal one index at a time, and two
+liquidator bots win them in sealed auctions at 3%. The borrowers keep the difference.
+
+```bash
+npm run demo:dev        # replay of a recorded run: http://localhost:3000
+```
+
+The replay comes from `npm run record:demo`. It runs the real contracts, keeper and liquidator bots on the FHEVM mock
+and records what an observer could read. After `deploy:bsc`, the page also offers **Live**, reading the testnet
+contracts directly. See [`web/README.md`](web/README.md).
+
+## Repository
+
+| Path                                            | What it is                                                                  |
+| ----------------------------------------------- | --------------------------------------------------------------------------- |
+| `contracts/LendingMarket.sol`                   | Confidential lending: encrypted deposit, withdraw, borrow, repay, liquidate |
+| `contracts/BlindSweep.sol`                      | Encrypted health check over up to 20 positions; only `pick` is revealed     |
+| `contracts/SealedAuction.sol`                   | Sealed-bid liquidation auction; only `minBid` and `winner` are revealed     |
+| `contracts/public/PublicLend.sol`               | Plaintext twin of the market, for comparison                                |
+| `contracts/MockOracle.sol`                      | Public price feed, 8 decimals, owner-only `setPrice`                        |
+| `contracts/tokens/ConfidentialUSD.sol` / `…BNB` | `cUSD` / `cBNB`, ERC-7984 demo tokens with a faucet                         |
+| `contracts/spikes/HealthSpike.sol`              | Phase 1 spike of the sweep                                                  |
+| `bots/keeper/`                                  | Keeper: sweep, public decryption through the relayer, finalize              |
+| `bots/liquidator/`                              | Liquidators: open, bid, reveal, settle, by strategy                         |
+| `bots/hunter/`                                  | Hunter heatmap: what a hunter can see in each market                        |
+| `web/`                                          | Split-screen demo page (Next.js, static export)                             |
+| `docs/ARCHITECTURE.md`                          | Design                                                                      |
+| `docs/DECISIONS.md`                             | Every decision, with measured FHE limits and known limitations              |
 
 ## Install and test
+
+Requires Node.js 22.23.4 or later.
 
 ```bash
 npm install
 npm run compile
-npm test          # mock-mode tests, includes the batch-size limit probe
+npm test           # 79 mock-mode tests, including the HCU limit probes
 npm run lint
+npm run build:ts
 ```
 
-## BSC testnet
+## Measured limits
+
+Per-transaction caps on BSC testnet (read on chain, same as the mock): 20,000,000 HCU total, 5,000,000 depth.
+
+| Operation                 | HCU              | Depth            |
+| ------------------------- | ---------------- | ---------------- |
+| Sweep, per position       | 966,064          |                  |
+| Sweep of 20 (`MAX_BATCH`) | 19,321,312       | 2,011,032        |
+| Bid (first / later)       | 88,032 / 310,032 | 88,000 / 255,000 |
+| Settle (liquidate)        | 3,831,288        | 2,634,064        |
+
+Details: `docs/DECISIONS.md`, D-007, D-010, D-014, D-015.
+
+## Running on BSC testnet
 
 ```bash
-cp .env.example .env   # PRIVATE_KEY (funded with tBNB), BSC_TESTNET_RPC_URL, SEPOLIA_RPC_URL
+cp .env.example .env      # PRIVATE_KEY (funded with tBNB), BSC_TESTNET_RPC_URL, SEPOLIA_RPC_URL, ETHERSCAN_API_KEY
 npm run compile
-npm run deploy:bsc     # tokens, oracle, market, sweep, auction, PublicLend; writes deployments/bsc-testnet.json
+npm run deploy:bsc        # all contracts; writes deployments/bsc-testnet.json and web/public/deployment.json
+npm run verify:bsc        # verifies them on BscScan
+npm run seed:bsc          # the demo's six borrowers, in both markets
+
 BLINDSWEEP_ADDRESS=0x... npm run keeper
 LIQUIDATOR_KEY_VAR=LIQUIDATOR_A_KEY LIQUIDATOR_STRATEGY=fixed:300 npm run liquidator
 LIQUIDATOR_KEY_VAR=LIQUIDATOR_B_KEY LIQUIDATOR_STRATEGY=random:200-900 npm run liquidator
-npm run heatmap        # JSON: PublicLend price map vs BlindKeeper flags
+npm run heatmap           # JSON: PublicLend price map vs BlindKeeper flags
+npm run price:bsc -- 540  # crash the shared oracle; watch it in the demo's Live mode
 ```
 
-### Phase 1 spike
+The liquidator keys need tBNB for gas and auction bonds (0.001 tBNB each by default). They mint their own demo cUSD on
+start.
 
-```bash
-cp .env.example .env   # fill in PRIVATE_KEY (funded with tBNB), BSC_TESTNET_RPC_URL, SEPOLIA_RPC_URL
-npm run compile
-npm run spike:bsc
-```
+`npm run spike:bsc` runs the Phase 1 spike: it deploys `HealthSpike`, opens 4 encrypted positions, sweeps, decrypts
+`pick` through the Zama relayer and verifies the KMS proof on chain, printing gas, decryption latency and the live HCU
+caps.
 
-The script deploys `MockOracle` and `HealthSpike`, opens 4 encrypted positions, runs one sweep, publicly decrypts
-`pick` through the Zama relayer, and verifies the KMS proof on chain. It prints the gas used, the decryption latency,
-and the live per-transaction HCU caps. Set `SPIKE_PROBE_UP_TO=16` to also find the largest batch that fits. Set
-`SPIKE_ADDRESS` to reuse a deployed spike.
+## Known limitations
+
+- A sealed-auction winner who settles without enough cUSD moves nothing and still gets their bond back. The auction
+  cannot see the failed payment without decrypting it. The position is re-flagged and re-auctioned (D-015).
+- A flagged position stays frozen until it is liquidated, even if the price recovers (D-015).
+- Bidders are public through their bonds; their bids are not.
+- The oracle is a mock with an owner-set price.
 
 ## Built with
 
 - [`zama-ai/fhevm-hardhat-template`](https://github.com/zama-ai/fhevm-hardhat-template) (Hardhat 3, viem)
 - `@fhevm/solidity` 0.14.9 and `@fhevm/sdk` 0.14.9
 - `@openzeppelin/confidential-contracts` (ERC-7984)
+- Next.js 16 for the demo page
 
 ## License
 
