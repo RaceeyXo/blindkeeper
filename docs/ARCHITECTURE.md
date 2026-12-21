@@ -68,7 +68,7 @@ open(flagged position) -> bid* (public bond, encrypted euint16 discount) -> clos
 - `contracts/public/PublicLend.sol`: plaintext twin of the market, to show what a public market leaks (D-016).
 - `bots/hunter/heatmap.ts`: the hunter heatmap, PublicLend's liquidation-price map next to BlindKeeper's flags-only
   view (D-017).
-- Phase 4: split-screen demo page (Next.js), README, verified contracts, video.
+- `web/`: the split-screen demo page, replaying a recorded mock run or reading a live deployment (D-019).
 
 ## Decryption allow-list
 

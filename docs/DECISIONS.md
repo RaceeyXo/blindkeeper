@@ -229,3 +229,25 @@ The BlindKeeper scan decrypts nothing. Its test asserts that the view carries no
 action is simulated first and logged as failed rather than crashing on revert, so two bots can race safely. Two
 instances with different keys and strategies (`LIQUIDATOR_KEY_VAR`, `LIQUIDATOR_STRATEGY`) make the demo's competing
 liquidators.
+
+## D-019: The demo page replays a recorded mock run, and reads testnet live when deployed
+
+- **Replay** (`web/public/scenario.json`, `npm run record:demo`): one crash ($600 → $460) on the FHEVM mock, with the
+  real contracts, keeper and liquidator bots. Each frame holds what an observer could read on chain: PublicLend
+  amounts and liquidation prices, BlindKeeper owners, ciphertext handles, flags and events. The recorder decrypts
+  only what the bots decrypt (`pick`, `minBid`, `winner`) plus the liquidators' own cBNB balances. The page works
+  with no deployment and no funds.
+- **Live** (`web/public/deployment.json`, written by `deploy:bsc`): the browser reads public state and logs over RPC
+  every 6 seconds. It decrypts nothing and holds no keys.
+- The replay's "liquidator's cut, BlindKeeper" tile multiplies the winning discount by **PublicLend's** debts for
+  the same borrowers. Those are public by construction in the twin; no BlindKeeper amount is decrypted. In Live mode
+  that tile shows only the winning discount.
+- Static export (`output: 'export'`), so the page can be hosted anywhere. Live mode reuses
+  `bots/hunter/heatmap.ts` (Turbopack root set to the repo).
+
+## D-020: Testnet demo helpers
+
+`seed:bsc` opens the six demo borrowers in both markets. Their keys are derived from `PRIVATE_KEY`
+(`keccak256(key ‖ "blindkeeper-borrower-i")`), so reruns are idempotent and no new secrets are needed. The deployer
+funds each with 0.01 tBNB for gas. `price:bsc -- <usd>` moves the shared oracle. `verify:bsc` verifies every contract
+using the constructor inputs that `deploy:bsc` now records.
