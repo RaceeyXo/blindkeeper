@@ -15,8 +15,8 @@ when.
 
 ## Status
 
-**Phase 2 (market, sweep, keeper)** is done in mock mode: 54 tests pass. The live BSC testnet run of the Phase 1 spike
-is still pending.
+**Phase 3 (auction, liquidators, public twin, heatmap)** is done in mock mode. The live BSC testnet run is still
+pending.
 
 | Contract                                        | What it is                                                              |
 | ----------------------------------------------- | ----------------------------------------------------------------------- |
@@ -25,7 +25,11 @@ is still pending.
 | `contracts/MockOracle.sol`                      | Public price feed, 8 decimals, owner-only `setPrice`                    |
 | `contracts/tokens/ConfidentialUSD.sol` / `…BNB` | `cUSD` / `cBNB`, ERC-7984 demo tokens with a faucet                     |
 | `contracts/spikes/HealthSpike.sol`              | Phase 1 spike of the sweep                                              |
+| `contracts/SealedAuction.sol`                   | Sealed-bid liquidation auction; only `minBid` and `winner` are revealed |
+| `contracts/public/PublicLend.sol`               | Plaintext twin of the market, for comparison                            |
 | `bots/keeper/`                                  | Keeper bot: sweep, public decryption via the relayer, finalize          |
+| `bots/liquidator/`                              | Liquidator bots: open, bid, reveal, settle, by strategy                 |
+| `bots/hunter/`                                  | Hunter heatmap: what a hunter can see in each market                    |
 
 ## Requirements
 
@@ -45,8 +49,11 @@ npm run lint
 ```bash
 cp .env.example .env   # PRIVATE_KEY (funded with tBNB), BSC_TESTNET_RPC_URL, SEPOLIA_RPC_URL
 npm run compile
-npm run deploy:bsc     # tokens, oracle, market, sweep; writes deployments/bsc-testnet.json
+npm run deploy:bsc     # tokens, oracle, market, sweep, auction, PublicLend; writes deployments/bsc-testnet.json
 BLINDSWEEP_ADDRESS=0x... npm run keeper
+LIQUIDATOR_KEY_VAR=LIQUIDATOR_A_KEY LIQUIDATOR_STRATEGY=fixed:300 npm run liquidator
+LIQUIDATOR_KEY_VAR=LIQUIDATOR_B_KEY LIQUIDATOR_STRATEGY=random:200-900 npm run liquidator
+npm run heatmap        # JSON: PublicLend price map vs BlindKeeper flags
 ```
 
 ### Phase 1 spike

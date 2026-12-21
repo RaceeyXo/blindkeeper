@@ -161,12 +161,71 @@ sweepBlock`). Same-block changes count as stale too, because their order within 
 - BlindSweep **skips flagged positions**. Otherwise a flagged position, still unhealthy until seized, would win the
   lowest-index pick forever and hide every other unhealthy position in its window. The keeper re-sweeps a window
   after each flag until the pick is NONE.
-- The auction resolves a flag with `seize` (moves all collateral to the winner and clears the debt) or `unflag`.
-  **Phase 3 decides** how the winner's repayment and the discount are collected before `seize`. The Phase 2 `seize`
-  is a placeholder shape.
+- The auction resolves a flag with `liquidate` (D-014). The Phase 2 placeholder `seize` was replaced in Phase 3.
 
 ## D-013: The Phase 1 live BSC run is still pending
 
 The owner chose to start Phase 2 before the live run. A throwaway testnet wallet was generated in the session
 sandbox but not funded. It is lost when the sandbox is reclaimed, so a new one must be generated (or the owner's
 own key used) when the run happens. Live HCU caps were read on chain and match the mock (D-007).
+
+## D-014: `seize` became `liquidate(id, liquidator, discountBps)`
+
+Phase 2's `seize` moved all collateral to the winner. That overpays the liquidator and cannot be gated on repayment.
+`liquidate` (auction only, flagged positions only) does it in one transaction, without decrypting anything:
+
+1. Pull the full encrypted debt `D` in cUSD from the liquidator (`confidentialTransferFrom`; the liquidator must have
+   made the market a cUSD operator).
+2. `paid = FHE.eq(received, D)`. ERC-7984 moves all or nothing, so this is the success flag (D-005).
+3. Collateral owed `x = min(C, D·(BPS+discount)·1e8 / (P·BPS))`, in euint128 (`D·(BPS+disc)·1e8 < 2^105`).
+4. Send `select(paid, x, 0)`, subtract what was actually sent from `C`, and clear the debt only if `paid`.
+
+Leftover collateral stays with the owner. The position is unflagged either way; if payment failed it is still
+unhealthy and the next sweep flags it again. `MAX_DISCOUNT_BPS = 1500`. Measured: settle (which calls `liquidate`)
+uses 3,831,288 HCU, depth 2,634,064.
+
+## D-015: Sealed auction design
+
+- **Bids:** `euint16` discount in bps, one per address, clamped with `FHE.min` to `MAX_DISCOUNT_BPS`. The running
+  minimum uses strict `FHE.lt`, so ties go to the earliest bid. The winner is an `eaddress` updated with the same
+  `select`. Measured: 88,032 HCU for the first bid, 310,032 for later ones.
+- **Reveal:** `close` makes only `minBid` and `winner` publicly decryptable; `finalizeClose` checks the KMS proof
+  with `FHE.checkSignatures`. Losing bids are never decrypted, by anyone.
+- **Bonds are public ETH (tBNB)**, a fixed amount per bid, so the set of bidders is public; their bids are not.
+  Losers withdraw once the winner is known; the winner only after settling.
+- **Settle window:** only the winner may settle, within `settleWindow`. After it, anyone may `settleFallback` at 8%
+  and the winner's bond is forfeited to `forfeitedBonds`, which the owner withdraws.
+- **No bids:** `close` goes straight to the fallback state; anyone may liquidate at the fixed 8%.
+- **Known limitation:** a winner who settles without enough cUSD (or without the operator approval) moves nothing
+  and still gets the bond back, because the auction cannot see that the payment failed without decrypting it. The
+  position is re-flagged by the next sweep and re-auctioned. The cost to the griefer is gas and one auction round.
+  A fix (e.g. escrowing the debt in cUSD at bid time) is out of scope for the hackathon.
+- **Known limitation:** a flagged position stays frozen until liquidated, even if the price recovers. The owner
+  cannot repay out of it. `unflag` exists in the market for a future auction rule, but the current auction never
+  calls it.
+
+## D-016: PublicLend, the plaintext twin
+
+`contracts/public/PublicLend.sol` mirrors the market with plain ERC-20s (`DemoERC20`, 6 decimals) and the same
+oracle and LT. Over-limit borrows revert, anyone can `liquidate(owner)` at a fixed 8% the moment the price crosses,
+and `liquidationPrice(owner)` returns the exact trigger. It exists only so the demo can show what a transparent
+market leaks. It shares the oracle with LendingMarket in `deploy:bsc`, so one `setPrice` moves both.
+
+## D-017: The hunter heatmap
+
+`bots/hunter/heatmap.ts` (`npm run heatmap`) reads everything a liquidation hunter can read:
+
+- PublicLend: each position's collateral, debt and liquidation price, bucketed by price below the current one, with
+  the debt that turns liquidatable in each bucket and the hunter's 8% profit there.
+- BlindKeeper: owners, `lastUpdateBlock` and flags only. There is no price map to draw; the only signal is a flag,
+  which appears when the position is already being liquidated.
+
+The BlindKeeper scan decrypts nothing. Its test asserts that the view carries no amount fields.
+
+## D-018: Liquidator bots
+
+`bots/liquidator` runs one idempotent state machine per tick: open auctions for flagged positions, bid by strategy
+(`fixed:<bps>`, `random:<lo>-<hi>`, `never`), close, reveal, settle and withdraw bonds, or settle the fallback. Each
+action is simulated first and logged as failed rather than crashing on revert, so two bots can race safely. Two
+instances with different keys and strategies (`LIQUIDATOR_KEY_VAR`, `LIQUIDATOR_STRATEGY`) make the demo's competing
+liquidators.

@@ -25,7 +25,9 @@ BlindKeeper leaks only what any working liquidation system must leak: **that a p
   `lastUpdateBlock` and `flagged`.
 - `flag(id, sweepBlock)` is called only by BlindSweep and is ignored when the result is stale. Flagged positions are
   frozen (D-012).
-- `seize(id, recipient)` and `unflag(id)` are callable only by the auction (`setAuction`, once).
+- `liquidate(id, liquidator, discountBps)` and `unflag(id)` are callable only by the auction (`setAuction`, once).
+  `liquidate` pulls the encrypted debt and releases `min(C, D·(1+discount)/P)` collateral only if the debt arrived
+  (D-014).
 - Price comes from a public oracle (`MockOracle`, 8 decimals). `LT` is public, in basis points.
 
 ### BlindSweep (`contracts/BlindSweep.sol`)
@@ -46,19 +48,26 @@ FHE.makePubliclyDecryptable(pick)
 - What leaks per sweep: whether some unflagged position in the window is unhealthy, and which is the lowest-indexed
   one. A liquidation reveals the same thing anyway.
 
-### SealedAuction (Phase 3)
+### SealedAuction (`contracts/SealedAuction.sol`)
 
-- Liquidators post a public bond and submit an encrypted discount bid.
-- Running minimum kept with `FHE.lt` / `FHE.select`, along with the encrypted winner.
-- After close, only `minBid` and `winner` are made publicly decryptable; losing bids never are.
-- Settlement moves value with ERC-7984 transfers and is gated on the transfer's encrypted result (transfers move zero
-  rather than revert on insufficient balance).
-- If nobody bids, a fixed 8% liquidation discount applies.
+```
+open(flagged position) -> bid* (public bond, encrypted euint16 discount) -> close
+  bids:    minBid, winner publicly decryptable -> finalizeClose -> settle (winner, within window) -> liquidate
+  no bids: settleFallback (anyone, fixed 8%)    -> liquidate
+  winner misses window: bond forfeited, settleFallback at 8%
+```
 
-### Also planned
+- Running minimum with `FHE.lt` / `FHE.select`; the winner is an `eaddress` kept alongside it. Ties go to the earliest
+  bid. Losing bids are never decrypted.
+- Value moves only in `LendingMarket.liquidate`, gated on the encrypted result of the debt transfer (D-014, D-015).
 
-- Phase 3: two liquidator bots; `PublicLend.sol`, a plaintext twin of the market, used to show what a public market
-  leaks; the "hunter heatmap".
+### Off-chain and demo pieces
+
+- `bots/keeper`: sweeps windows, decrypts `pick` through the relayer, finalizes.
+- `bots/liquidator`: competing liquidators with pluggable bid strategies (D-018).
+- `contracts/public/PublicLend.sol`: plaintext twin of the market, to show what a public market leaks (D-016).
+- `bots/hunter/heatmap.ts`: the hunter heatmap, PublicLend's liquidation-price map next to BlindKeeper's flags-only
+  view (D-017).
 - Phase 4: split-screen demo page (Next.js), README, verified contracts, video.
 
 ## Decryption allow-list
