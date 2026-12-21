@@ -48,12 +48,17 @@ async function main(): Promise<void> {
   const market = await deploy('LendingMarket.sol', 'LendingMarket', [account.address, cBNB, cUSD, oracle, LT_BPS]);
   const blindSweep = await deploy('BlindSweep.sol', 'BlindSweep', [market]);
 
+  const auctionParams = {
+    biddingPeriod: BigInt(process.env.AUCTION_BIDDING_PERIOD ?? '120'),
+    settleWindow: BigInt(process.env.AUCTION_SETTLE_WINDOW ?? '300'),
+    bondWei: BigInt(process.env.AUCTION_BOND_WEI ?? String(10n ** 15n)),
+  };
   const auction = await deploy('SealedAuction.sol', 'SealedAuction', [
     account.address,
     market,
-    BigInt(process.env.AUCTION_BIDDING_PERIOD ?? '120'),
-    BigInt(process.env.AUCTION_SETTLE_WINDOW ?? '300'),
-    BigInt(process.env.AUCTION_BOND_WEI ?? String(10n ** 15n)),
+    auctionParams.biddingPeriod,
+    auctionParams.settleWindow,
+    auctionParams.bondWei,
   ]);
 
   const marketAbi = artifact('LendingMarket.sol', 'LendingMarket').abi;
@@ -71,6 +76,15 @@ async function main(): Promise<void> {
     chainId: 97,
     deployedAt: new Date().toISOString(),
     fromBlock: String(fromBlock),
+    // Constructor inputs, for `npm run verify:bsc`.
+    deployer: account.address,
+    ltBps: LT_BPS,
+    initialPrice: String(600n * USD),
+    auctionParams: {
+      biddingPeriod: String(auctionParams.biddingPeriod),
+      settleWindow: String(auctionParams.settleWindow),
+      bondWei: String(auctionParams.bondWei),
+    },
     cBNB,
     cUSD,
     oracle,
@@ -85,7 +99,10 @@ async function main(): Promise<void> {
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, 'bsc-testnet.json'), JSON.stringify(out, null, 2) + '\n');
   // The demo page's live mode reads the same addresses (all public).
-  writeFileSync(join(import.meta.dirname, '..', 'web', 'public', 'deployment.json'), JSON.stringify(out, null, 2) + '\n');
+  writeFileSync(
+    join(import.meta.dirname, '..', 'web', 'public', 'deployment.json'),
+    JSON.stringify(out, null, 2) + '\n',
+  );
   console.log(`\nWrote deployments/bsc-testnet.json. Keeper: BLINDSWEEP_ADDRESS=${blindSweep} npm run keeper`);
 }
 

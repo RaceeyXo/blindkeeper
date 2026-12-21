@@ -47,7 +47,8 @@
     "heatmap": "node scripts/heatmap.ts",
     "record:demo": "hardhat run scripts/record-demo.ts",
     "demo:dev": "npm --prefix web run dev",
-    "demo:build": "npm --prefix web run build"
+    "demo:build": "npm --prefix web run build",
+    "verify:bsc": "hardhat run --network bscTestnet scripts/verify-bsc.ts"
   },
   "dependencies": {
     "@fhevm/solidity": "^0.14.9",
