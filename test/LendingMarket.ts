@@ -320,20 +320,20 @@ void describe('LendingMarket + BlindSweep', async function () {
     });
   });
 
-  void describe('access control and seize', function () {
-    void it('only BlindSweep may flag, only the auction may seize or unflag', async function () {
+  void describe('access control and liquidation', function () {
+    void it('only BlindSweep may flag, only the auction may liquidate or unflag', async function () {
       const env = await setup();
       await depositBnb(env, alice, 1n);
 
       await viem.assertions.revertWithCustomError(env.market.write.flag([0n, 1n]), env.market, 'NotBlindSweep');
       await viem.assertions.revertWithCustomError(
-        env.market.write.seize([0n, owner.account.address]),
+        env.market.write.liquidate([0n, owner.account.address, 500]),
         env.market,
         'NotAuction',
       );
       await viem.assertions.revertWithCustomError(env.market.write.unflag([0n]), env.market, 'NotAuction');
       await viem.assertions.revertWithCustomError(
-        env.market.write.seize([0n, liquidator.account.address], { account: auction.account }),
+        env.market.write.liquidate([0n, liquidator.account.address, 500], { account: auction.account }),
         env.market,
         'PositionNotFlagged',
       );
@@ -353,18 +353,68 @@ void describe('LendingMarket + BlindSweep', async function () {
       );
     });
 
-    void it('seize moves the collateral of a flagged position and resets it', async function () {
+    /** bob: 10 BNB, $4,000 debt, flagged at $450. Liquidator holds $10,000 and approved the market. */
+    async function flaggedBob() {
       const env = await setup();
       await depositBnb(env, bob, 10n);
       await borrow(env, bob, 4_000n);
       await env.oracle.write.setPrice([450n * USD]);
       await sweepAndFinalize(env, 0n, 1n);
+      await env.cUSD.write.mint([liquidator.account.address, 10_000n * UNIT]);
+      await env.cUSD.write.setOperator([env.market.address, Number(FOREVER)], { account: liquidator.account });
+      return env;
+    }
 
-      await env.market.write.seize([0n, liquidator.account.address], { account: auction.account });
+    void it('liquidate: liquidator repays the debt and gets debt + discount in collateral', async function () {
+      const env = await flaggedBob();
+
+      await env.market.write.liquidate([0n, liquidator.account.address, 500], { account: auction.account });
+
+      // $4,000 * 1.05 / $450 = 9.333333 BNB
+      assert.equal(await balance(env.cBNB, liquidator), 9_333_333n);
+      assert.equal(await balance(env.cUSD, liquidator), 6_000n * UNIT);
+      assert.equal(await isFlagged(env, 0n), false);
+
+      // Debt is cleared: bob can withdraw the leftover 0.666667 BNB.
+      const e = await enc(env, bob, 666_667n);
+      await env.market.write.withdraw([e.externalEuint64, e.inputProof], { account: bob.account });
+      assert.equal(await balance(env.cBNB, bob), 666_667n);
+      assert.equal(await sweepAndFinalize(env, 0n, 1n), 255);
+    });
+
+    void it('liquidate: caps the payout at the collateral', async function () {
+      const env = await flaggedBob();
+      await env.oracle.write.setPrice([300n * USD]); // owed would be 14 BNB
+
+      await env.market.write.liquidate([0n, liquidator.account.address, 500], { account: auction.account });
 
       assert.equal(await balance(env.cBNB, liquidator), 10n * UNIT);
+      assert.equal(await balance(env.cUSD, liquidator), 6_000n * UNIT);
+    });
+
+    void it('liquidate: moves nothing when the liquidator cannot pay, and the position is re-flagged', async function () {
+      const env = await flaggedBob();
+      const broke = owner;
+      await env.cUSD.write.mint([broke.account.address, 100n * UNIT]); // $100 < $4,000 debt
+      await env.cUSD.write.setOperator([env.market.address, Number(FOREVER)], { account: broke.account });
+
+      await env.market.write.liquidate([0n, broke.account.address, 500], { account: auction.account });
+
+      assert.equal(await balance(env.cBNB, broke), 0n);
+      assert.equal(await balance(env.cUSD, broke), 100n * UNIT);
       assert.equal(await isFlagged(env, 0n), false);
-      assert.equal(await sweepAndFinalize(env, 0n, 1n), 255); // empty position is healthy
+      // Still unhealthy: the next sweep flags it again.
+      assert.equal(await sweepAndFinalize(env, 0n, 1n), 0);
+      assert.equal(await isFlagged(env, 0n), true);
+    });
+
+    void it('liquidate: rejects a discount above MAX_DISCOUNT_BPS', async function () {
+      const env = await flaggedBob();
+      await viem.assertions.revertWithCustomError(
+        env.market.write.liquidate([0n, liquidator.account.address, 1501], { account: auction.account }),
+        env.market,
+        'DiscountTooLarge',
+      );
     });
 
     void it('unflag releases a position', async function () {

@@ -31,6 +31,8 @@ contract LendingMarket is ZamaBscConfig, Ownable {
     uint256 public constant PRICE_SCALE = 1e8;
     /// @notice D * DEBT_SCALE is compared with C * P * LT.
     uint128 public constant DEBT_SCALE = uint128(BPS * PRICE_SCALE);
+    /// @notice Largest liquidation discount the auction may grant (15%).
+    uint16 public constant MAX_DISCOUNT_BPS = 1500;
 
     struct Position {
         address owner;
@@ -61,7 +63,7 @@ contract LendingMarket is ZamaBscConfig, Ownable {
     event PositionUpdated(uint256 indexed id, uint8 indexed action);
     event PositionFlagged(uint256 indexed id, uint256 sweepBlock);
     event PositionUnflagged(uint256 indexed id);
-    event PositionSeized(uint256 indexed id, address indexed recipient);
+    event PositionLiquidated(uint256 indexed id, address indexed liquidator, uint16 discountBps);
     event BlindSweepSet(address blindSweep);
     event AuctionSet(address auction);
 
@@ -79,6 +81,7 @@ contract LendingMarket is ZamaBscConfig, Ownable {
     error PositionIsFlagged(uint256 id);
     error PositionNotFlagged(uint256 id);
     error PriceTooLarge(uint256 price);
+    error DiscountTooLarge(uint16 discountBps);
 
     constructor(
         address initialOwner,
@@ -196,7 +199,7 @@ contract LendingMarket is ZamaBscConfig, Ownable {
         return true;
     }
 
-    /// @notice Lets the auction release a flagged position it will not liquidate.
+    /// @notice Lets the auction release a flagged position it will not liquidate (e.g. it is healthy again).
     function unflag(uint256 id) external {
         if (msg.sender != auction) revert NotAuction();
         Position storage pos = _get(id);
@@ -206,25 +209,47 @@ contract LendingMarket is ZamaBscConfig, Ownable {
         emit PositionUnflagged(id);
     }
 
-    /// @notice Moves all collateral of a flagged position to `recipient` and clears its debt. Auction only.
-    /// @dev    Phase 2 shape. SealedAuction (Phase 3) is responsible for collecting the debt repayment from the
-    ///         winner before calling, and for the discount. Returns the collateral actually sent (transient ACL for
-    ///         the auction).
-    function seize(uint256 id, address recipient) external returns (euint64 collateralSent) {
+    /// @notice Liquidates a flagged position. Auction only.
+    /// @dev    Under encryption, and without decrypting anything:
+    ///         1. pull the full debt D in cUSD from `liquidator` (who must have made the market a cUSD operator);
+    ///         2. `paid` = the debt actually arrived (ERC-7984 moves all or nothing, so paid <=> transferred == D);
+    ///         3. collateral owed  x = min(C, D * (BPS + discount) * PRICE_SCALE / (P * BPS)), i.e. D plus the
+    ///            discount, valued at the current oracle price;
+    ///         4. release x to the liquidator only if `paid`; otherwise release zero and keep the debt.
+    ///         Leftover collateral stays in the position for its owner. The position is unflagged either way: if
+    ///         payment failed it is still unhealthy and the next sweep flags it again.
+    function liquidate(uint256 id, address liquidator, uint16 discountBps) external {
         if (msg.sender != auction) revert NotAuction();
+        if (discountBps > MAX_DISCOUNT_BPS) revert DiscountTooLarge(discountBps);
         Position storage pos = _get(id);
         if (!pos.flagged) revert PositionNotFlagged(id);
 
-        FHE.allowTransient(pos.collateral, address(collateralToken));
-        collateralSent = collateralToken.confidentialTransfer(recipient, pos.collateral);
+        uint256 p = oracle.price();
+        euint64 debt = pos.debt;
 
-        pos.collateral = FHE.sub(pos.collateral, collateralSent);
-        pos.debt = FHE.asEuint64(0);
-        pos.debtScaled = FHE.asEuint128(0);
+        // 1-2. Pull the debt; gate everything on the transfer result.
+        FHE.allowTransient(debt, address(debtToken));
+        euint64 received = debtToken.confidentialTransferFrom(liquidator, address(this), debt);
+        ebool paid = FHE.eq(received, debt);
+
+        // 3. D (< 2^64) * (BPS + discount) * PRICE_SCALE (< 2^41) < 2^105: no wrap.
+        euint128 owed = FHE.div(
+            FHE.mul(FHE.asEuint128(debt), uint128((BPS + discountBps) * PRICE_SCALE)),
+            uint128(p * BPS)
+        );
+        euint128 capped = FHE.min(owed, FHE.asEuint128(pos.collateral));
+        euint64 toSend = FHE.select(paid, FHE.asEuint64(capped), FHE.asEuint64(0));
+
+        // 4. Release collateral, gated again on what the token reports as sent.
+        FHE.allowTransient(toSend, address(collateralToken));
+        euint64 sent = collateralToken.confidentialTransfer(liquidator, toSend);
+
+        pos.collateral = FHE.sub(pos.collateral, sent); // sent <= toSend <= collateral
+        pos.debt = FHE.select(paid, FHE.asEuint64(0), debt);
+        pos.debtScaled = FHE.select(paid, FHE.asEuint128(0), pos.debtScaled);
         pos.flagged = false;
         _touch(id, pos, 0);
-        FHE.allowTransient(collateralSent, msg.sender);
-        emit PositionSeized(id, recipient);
+        emit PositionLiquidated(id, liquidator, discountBps);
     }
 
     // ---------------------------------------------------------------------------------------------------------------
