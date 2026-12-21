@@ -15,7 +15,7 @@ function Events({ events }: { events: DemoEvent[] }) {
   );
 }
 
-export function PublicPanel({ frame }: { frame: Frame }) {
+export function PublicPanel({ frame, live = false }: { frame: Frame; live?: boolean }) {
   const price = BigInt(frame.price);
   return (
     <section className="panel panel-public" aria-labelledby="pub-h">
@@ -63,13 +63,13 @@ export function PublicPanel({ frame }: { frame: Frame }) {
         </table>
       </div>
 
-      <h3>On chain this step</h3>
+      <h3>{live ? 'Recent events' : 'On chain this step'}</h3>
       <Events events={frame.events.filter((e) => e.side === 'public')} />
     </section>
   );
 }
 
-export function BlindPanel({ frame }: { frame: Frame }) {
+export function BlindPanel({ frame, live = false }: { frame: Frame; live?: boolean }) {
   const rows = frame.blind.positions;
   return (
     <section className="panel panel-blind" aria-labelledby="blind-h">
@@ -132,7 +132,7 @@ export function BlindPanel({ frame }: { frame: Frame }) {
         </table>
       </div>
 
-      <h3>On chain this step</h3>
+      <h3>{live ? 'Recent events' : 'On chain this step'}</h3>
       <Events events={frame.events.filter((e) => e.side === 'blind')} />
     </section>
   );

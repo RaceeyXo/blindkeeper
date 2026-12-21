@@ -390,3 +390,19 @@ footer {
 .table-wrap {
   overflow-x: auto;
 }
+
+.modes {
+  display: grid;
+  gap: 8px;
+  justify-items: end;
+}
+
+.toggle {
+  display: flex;
+  gap: 4px;
+}
+
+.toggle button {
+  font-size: 13px;
+  padding: 4px 10px;
+}

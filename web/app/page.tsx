@@ -4,7 +4,8 @@ import { useEffect, useMemo, useState } from 'react';
 
 import { BlindPanel, PublicPanel } from '@/components/Panels';
 import { Status } from '@/components/Status';
-import { type Scenario, usd } from '@/lib/scenario';
+import { DEFAULT_RPC, type Deployment, type LiveTotals, readLive } from '@/lib/live';
+import { type Frame, type Scenario, usd } from '@/lib/scenario';
 import data from '@/public/scenario.json';
 
 const scenario = data as unknown as Scenario;
@@ -23,7 +24,42 @@ const LEAKS: [string, boolean | null, boolean][] = [
 export default function Page() {
   const [step, setStep] = useState(0);
   const [playing, setPlaying] = useState(false);
-  const frame = frames[step];
+  const [deployment, setDeployment] = useState<Deployment | null>(null);
+  const [mode, setMode] = useState<'replay' | 'live'>('replay');
+  const [live, setLive] = useState<{ frame: Frame; totals: LiveTotals; block: bigint } | null>(null);
+  const [liveError, setLiveError] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetch('deployment.json')
+      .then((r) => (r.ok ? (r.json() as Promise<Deployment>) : null))
+      .then(setDeployment)
+      .catch(() => setDeployment(null));
+  }, []);
+
+  useEffect(() => {
+    if (mode !== 'live' || deployment === null) return;
+    let stop = false;
+    const rpc = process.env.NEXT_PUBLIC_BSC_TESTNET_RPC_URL ?? DEFAULT_RPC;
+    const poll = async () => {
+      try {
+        const r = await readLive(deployment, rpc);
+        if (!stop) {
+          setLive(r);
+          setLiveError(null);
+        }
+      } catch (e) {
+        if (!stop) setLiveError(String(e).split('\n')[0]);
+      }
+      if (!stop) setTimeout(poll, 6000);
+    };
+    void poll();
+    return () => {
+      stop = true;
+    };
+  }, [mode, deployment]);
+
+  const isLive = mode === 'live' && live !== null;
+  const frame = isLive ? live.frame : frames[step];
 
   useEffect(() => {
     if (!playing) return;
@@ -53,8 +89,19 @@ export default function Page() {
     return { count: liquidated.length, total, avgBid };
   }, [step]);
 
-  const hunterTake = (totals.total * 8n) / 100n;
-  const auctionTake = totals.avgBid === null ? null : (Number(totals.total) * totals.avgBid) / 100;
+  let hunterTake = (totals.total * 8n) / 100n;
+  let auctionTake = totals.avgBid === null ? null : (Number(totals.total) * totals.avgBid) / 100;
+  let avgBid = totals.avgBid;
+  let liquidatedCount = String(totals.count);
+  if (isLive) {
+    const d = live.totals.blindDiscounts;
+    hunterTake = (live.totals.publicLiquidatedDebt * 8n) / 100n;
+    auctionTake = null; // BlindKeeper debts are encrypted; only the winning discount is public
+    avgBid = d.length ? d.reduce((a, b) => a + b, 0) / d.length / 100 : null;
+    const pub = frame.public.positions.filter((p) => p.liquidatedBy).length;
+    const blind = frame.blind.positions.filter((p) => p.liquidatedBy).length;
+    liquidatedCount = `${String(pub)} / ${String(blind)}`;
+  }
 
   return (
     <main>
@@ -67,60 +114,80 @@ export default function Page() {
             the unhealthy ones under FHE and sells them in a sealed-bid auction.
           </p>
         </div>
-        <p className="badge" title={`Recorded ${scenario.generatedAt}`}>
-          Replay of a recorded run on the FHEVM mock
-        </p>
+        <div className="modes">
+          {deployment !== null && (
+            <div className="toggle" role="group" aria-label="Data source">
+              <button className={mode === 'replay' ? 'is-current' : ''} onClick={() => setMode('replay')}>
+                Replay
+              </button>
+              <button className={mode === 'live' ? 'is-current' : ''} onClick={() => setMode('live')}>
+                {deployment.chainId === 97 ? 'Live · BSC testnet' : 'Live · local node'}
+              </button>
+            </div>
+          )}
+          <p className="badge" title={isLive ? undefined : `Recorded ${scenario.generatedAt}`}>
+            {mode === 'live'
+              ? live === null
+                ? (liveError ?? 'Reading BSC testnet…')
+                : `Live · block ${String(live.block)}${liveError ? ' · retrying' : ''}`
+              : 'Replay of a recorded run on the FHEVM mock'}
+          </p>
+        </div>
       </header>
 
-      <nav className="stepper" aria-label="Scenario steps">
-        <button onClick={() => setStep((s) => Math.max(0, s - 1))} disabled={step === 0}>
-          ← Back
-        </button>
-        <ol>
-          {frames.map((f, i) => (
-            <li key={i}>
-              <button
-                className={i === step ? 'is-current' : ''}
-                aria-current={i === step ? 'step' : undefined}
-                onClick={() => {
-                  setPlaying(false);
-                  setStep(i);
-                }}
-              >
-                {usd(f.price, 8)}
-              </button>
-            </li>
-          ))}
-        </ol>
-        <button
-          onClick={() => setStep((s) => Math.min(frames.length - 1, s + 1))}
-          disabled={step === frames.length - 1}
-        >
-          Next →
-        </button>
-        <button
-          className="primary"
-          onClick={() => {
-            if (step === frames.length - 1) setStep(0);
-            setPlaying((p) => !p);
-          }}
-        >
-          {playing ? 'Pause' : 'Play crash'}
-        </button>
-      </nav>
+      {!isLive && (
+        <nav className="stepper" aria-label="Scenario steps">
+          <button onClick={() => setStep((s) => Math.max(0, s - 1))} disabled={step === 0}>
+            ← Back
+          </button>
+          <ol>
+            {frames.map((f, i) => (
+              <li key={i}>
+                <button
+                  className={i === step ? 'is-current' : ''}
+                  aria-current={i === step ? 'step' : undefined}
+                  onClick={() => {
+                    setPlaying(false);
+                    setStep(i);
+                  }}
+                >
+                  {usd(f.price, 8)}
+                </button>
+              </li>
+            ))}
+          </ol>
+          <button
+            onClick={() => setStep((s) => Math.min(frames.length - 1, s + 1))}
+            disabled={step === frames.length - 1}
+          >
+            Next →
+          </button>
+          <button
+            className="primary"
+            onClick={() => {
+              if (step === frames.length - 1) setStep(0);
+              setPlaying((p) => !p);
+            }}
+          >
+            {playing ? 'Pause' : 'Play crash'}
+          </button>
+        </nav>
+      )}
 
       <h2 className="frame-title">{frame.title}</h2>
 
       <div className="split">
-        <PublicPanel frame={frame} />
-        <BlindPanel frame={frame} />
+        <PublicPanel frame={frame} live={isLive} />
+        <BlindPanel frame={frame} live={isLive} />
       </div>
 
       <section className="results" aria-label="Results so far">
         <div className="tile">
           <span className="muted">Positions liquidated</span>
-          <strong>{totals.count}</strong>
-          <span className="muted small">in each market, the same borrowers</span>
+          <strong>{liquidatedCount}</strong>
+          <span className="muted small">
+            {isLive ? 'PublicLend / BlindKeeper' : 'in each market, the same borrowers'}
+          </span>
         </div>
         <div className="tile">
           <span className="muted">Liquidator’s cut, PublicLend</span>
@@ -129,10 +196,19 @@ export default function Page() {
         </div>
         <div className="tile">
           <span className="muted">Liquidator’s cut, BlindKeeper</span>
-          <strong>{auctionTake === null ? '–' : usd(BigInt(Math.round(auctionTake)), 6)}</strong>
+          <strong>
+            {auctionTake !== null
+              ? usd(BigInt(Math.round(auctionTake)), 6)
+              : avgBid !== null
+                ? `${avgBid.toFixed(2)}%`
+                : '–'}
+          </strong>
           <span className="muted small">
-            {totals.avgBid === null ? 'no auction yet' : `winning sealed bid ${totals.avgBid.toFixed(2)}%`}; on the same
-            debts
+            {avgBid === null
+              ? 'no auction yet'
+              : isLive
+                ? 'average winning sealed bid; the debts themselves stay encrypted'
+                : `winning sealed bid ${avgBid.toFixed(2)}%, on the same debts`}
           </span>
         </div>
       </section>
