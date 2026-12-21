@@ -5,7 +5,8 @@
  *
  *   npm run compile && npm run deploy:bsc
  *
- * Writes the addresses to deployments/bsc-testnet.json (gitignored) and prints them.
+ * Writes the addresses to deployments/bsc-testnet.json (gitignored) and web/public/deployment.json (the demo page's
+ * live mode), and prints them.
  * Auction timing (env, seconds): AUCTION_BIDDING_PERIOD (default 120), AUCTION_SETTLE_WINDOW (default 300);
  * AUCTION_BOND_WEI (default 0.001 tBNB).
  */
@@ -23,6 +24,7 @@ const LT_BPS = 8000;
 async function main(): Promise<void> {
   const { account, publicClient, walletClient } = await connectBscTestnet();
   console.log(`Deployer ${account.address}`);
+  const fromBlock = await publicClient.getBlockNumber();
 
   async function deploy(path: string, name: string, args: readonly unknown[] = []): Promise<Address> {
     const { abi, bytecode } = artifact(path, name);
@@ -68,6 +70,7 @@ async function main(): Promise<void> {
   const out = {
     chainId: 97,
     deployedAt: new Date().toISOString(),
+    fromBlock: String(fromBlock),
     cBNB,
     cUSD,
     oracle,
@@ -81,6 +84,8 @@ async function main(): Promise<void> {
   const dir = join(import.meta.dirname, '..', 'deployments');
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, 'bsc-testnet.json'), JSON.stringify(out, null, 2) + '\n');
+  // The demo page's live mode reads the same addresses (all public).
+  writeFileSync(join(import.meta.dirname, '..', 'web', 'public', 'deployment.json'), JSON.stringify(out, null, 2) + '\n');
   console.log(`\nWrote deployments/bsc-testnet.json. Keeper: BLINDSWEEP_ADDRESS=${blindSweep} npm run keeper`);
 }
 

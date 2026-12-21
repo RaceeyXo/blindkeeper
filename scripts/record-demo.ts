@@ -55,6 +55,7 @@ interface DemoEvent {
 }
 
 async function main(): Promise<void> {
+  // network.create() honours --network: in-process by default, or a running `hardhat node` (see web/README).
   const { fhevm, viem, networkHelpers } = await network.create();
   const wallets = await viem.getWalletClients();
   const [owner, keeper, hunter, botA, botB, ...rest] = wallets;
@@ -358,6 +359,20 @@ async function main(): Promise<void> {
       liquidators: winnings,
     },
   };
+
+  if (process.env.RECORD_DEPLOYMENT_OUT !== undefined) {
+    // For testing the page's live mode against a local node: same shape deploy:bsc writes.
+    const dep = {
+      chainId: await client.getChainId(),
+      fromBlock: '0',
+      oracle: oracle.address,
+      market: market.address,
+      blindSweep: sweep.address,
+      auction: auction.address,
+      publicLend: lend.address,
+    };
+    writeFileSync(process.env.RECORD_DEPLOYMENT_OUT, JSON.stringify(dep, null, 2) + '\n');
+  }
 
   const target = join(dirname(fileURLToPath(import.meta.url)), '..', 'web', 'public', 'scenario.json');
   mkdirSync(dirname(target), { recursive: true });
