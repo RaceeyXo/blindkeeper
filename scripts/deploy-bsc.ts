@@ -1,11 +1,13 @@
 /**
- * Deploys the Phase 2 stack to BSC testnet: cBNB, cUSD, MockOracle ($600), LendingMarket (LT 80%), BlindSweep.
- * Wires BlindSweep into the market and seeds the market with 1,000,000 cUSD of liquidity.
+ * Deploys BlindKeeper to BSC testnet: cBNB, cUSD, MockOracle ($600), LendingMarket (LT 80%), BlindSweep,
+ * SealedAuction, and the transparent twin (DemoERC20 BNB/USD + PublicLend, sharing the same oracle).
+ * Wires the sweep and the auction into the market and seeds both markets with 1,000,000 USD of liquidity.
  *
  *   npm run compile && npm run deploy:bsc
  *
  * Writes the addresses to deployments/bsc-testnet.json (gitignored) and prints them.
- * The auction is not set: SealedAuction arrives in Phase 3 (setAuction can be called once, later).
+ * Auction timing (env, seconds): AUCTION_BIDDING_PERIOD (default 120), AUCTION_SETTLE_WINDOW (default 300);
+ * AUCTION_BOND_WEI (default 0.001 tBNB).
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -44,10 +46,38 @@ async function main(): Promise<void> {
   const market = await deploy('LendingMarket.sol', 'LendingMarket', [account.address, cBNB, cUSD, oracle, LT_BPS]);
   const blindSweep = await deploy('BlindSweep.sol', 'BlindSweep', [market]);
 
-  await call(market, artifact('LendingMarket.sol', 'LendingMarket').abi, 'setBlindSweep', [blindSweep]);
+  const auction = await deploy('SealedAuction.sol', 'SealedAuction', [
+    account.address,
+    market,
+    BigInt(process.env.AUCTION_BIDDING_PERIOD ?? '120'),
+    BigInt(process.env.AUCTION_SETTLE_WINDOW ?? '300'),
+    BigInt(process.env.AUCTION_BOND_WEI ?? String(10n ** 15n)),
+  ]);
+
+  const marketAbi = artifact('LendingMarket.sol', 'LendingMarket').abi;
+  await call(market, marketAbi, 'setBlindSweep', [blindSweep]);
+  await call(market, marketAbi, 'setAuction', [auction]);
   await call(cUSD, artifact('tokens/ConfidentialUSD.sol', 'ConfidentialUSD').abi, 'mint', [market, 1_000_000n * UNIT]);
 
-  const out = { chainId: 97, deployedAt: new Date().toISOString(), cBNB, cUSD, oracle, market, blindSweep };
+  // Transparent twin
+  const publicBNB = await deploy('public/DemoERC20.sol', 'DemoERC20', ['Demo BNB', 'BNB']);
+  const publicUSD = await deploy('public/DemoERC20.sol', 'DemoERC20', ['Demo USD', 'USD']);
+  const publicLend = await deploy('public/PublicLend.sol', 'PublicLend', [publicBNB, publicUSD, oracle, LT_BPS]);
+  await call(publicUSD, artifact('public/DemoERC20.sol', 'DemoERC20').abi, 'mint', [publicLend, 1_000_000n * UNIT]);
+
+  const out = {
+    chainId: 97,
+    deployedAt: new Date().toISOString(),
+    cBNB,
+    cUSD,
+    oracle,
+    market,
+    blindSweep,
+    auction,
+    publicBNB,
+    publicUSD,
+    publicLend,
+  };
   const dir = join(import.meta.dirname, '..', 'deployments');
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, 'bsc-testnet.json'), JSON.stringify(out, null, 2) + '\n');
