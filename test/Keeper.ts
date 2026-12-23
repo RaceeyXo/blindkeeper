@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 
 import { network } from 'hardhat';
 
-import { runRound, windows } from '../bots/keeper/core.ts';
+import { pages, runRound } from '../bots/keeper/core.ts';
 import { viemKeeperDeps } from '../bots/lib/viem-keeper-deps.ts';
 
 /**
@@ -20,13 +20,13 @@ void describe('Keeper bot', async function () {
   const UNIT = 10n ** 6n;
   const USD = 10n ** 8n;
 
-  void it('windows() splits the book into MAX_BATCH chunks', function () {
-    assert.deepEqual(windows(0n, 20), []);
-    assert.deepEqual(windows(5n, 20), [[0n, 5n]]);
-    assert.deepEqual(windows(45n, 20), [
-      [0n, 20n],
-      [20n, 20n],
-      [40n, 5n],
+  void it('pages() mirrors BlindSweep: the last page absorbs the remainder', function () {
+    assert.deepEqual(pages(0n, 10), []);
+    assert.deepEqual(pages(5n, 10), [[0n, 5n]]);
+    assert.deepEqual(pages(19n, 10), [[0n, 19n]]);
+    assert.deepEqual(pages(25n, 10), [
+      [0n, 10n],
+      [10n, 15n],
     ]);
   });
 

@@ -1,5 +1,5 @@
 /**
- * Keeper core: walks the market in BlindSweep windows, publicly decrypts each pick, and finalizes it on chain.
+ * Keeper core: walks the market in BlindSweep pages, publicly decrypts each pick, and finalizes it on chain.
  * Transport-agnostic: everything chain-specific comes in through `KeeperDeps`, so tests run the same code against
  * the Hardhat mock and `main.ts` runs it against BSC testnet.
  *
@@ -29,8 +29,8 @@ export interface FinalizeResult {
 
 export interface KeeperDeps {
   positionCount(): Promise<bigint>;
-  maxBatch(): Promise<number>;
-  sweep(start: bigint, count: bigint): Promise<SweepRequest>;
+  pageSize(): Promise<number>;
+  sweep(page: bigint): Promise<SweepRequest>;
   decryptPick(pickHandle: Hex): Promise<PickDecryption>;
   finalize(requestId: bigint, decryption: PickDecryption): Promise<FinalizeResult>;
   log?: (message: string) => void;
@@ -47,18 +47,20 @@ export interface WindowResult {
   clear: boolean;
 }
 
-/** Splits [0, n) into windows of at most `batch`. */
-export function windows(n: bigint, batch: number): [bigint, bigint][] {
-  if (batch <= 0) throw new Error('batch must be positive');
+/** The [start, count) of every BlindSweep page. Mirrors `BlindSweep.pageWindow`: the last page absorbs the remainder. */
+export function pages(n: bigint, pageSize: number): [bigint, bigint][] {
+  if (pageSize <= 0) throw new Error('pageSize must be positive');
   const out: [bigint, bigint][] = [];
-  const b = BigInt(batch);
-  for (let start = 0n; start < n; start += b) out.push([start, n - start < b ? n - start : b]);
+  const size = BigInt(pageSize);
+  if (n === 0n) return out;
+  const total = n < size ? 1n : n / size;
+  for (let p = 0n; p < total; p++) out.push([p * size, p === total - 1n ? n - p * size : size]);
   return out;
 }
 
 /** One sweep -> public decryption -> finalize cycle. */
-export async function sweepOnce(deps: KeeperDeps, start: bigint, count: bigint) {
-  const req = await deps.sweep(start, count);
+export async function sweepOnce(deps: KeeperDeps, page: bigint) {
+  const req = await deps.sweep(page);
   const decryption = await deps.decryptPick(req.pickHandle);
   const result = await deps.finalize(req.requestId, decryption);
   return { ...req, pick: decryption.pick, ...result };
@@ -70,13 +72,14 @@ export async function sweepOnce(deps: KeeperDeps, start: bigint, count: bigint) 
  */
 export async function sweepWindow(
   deps: KeeperDeps,
+  page: bigint,
   start: bigint,
   count: bigint,
   maxSweeps = Number(count) + 1,
 ): Promise<WindowResult> {
   const flagged: bigint[] = [];
   for (let sweeps = 1; sweeps <= maxSweeps; sweeps++) {
-    const r = await sweepOnce(deps, start, count);
+    const r = await sweepOnce(deps, page);
     if (r.pick === NONE) return { start, count, flagged, sweeps, clear: true };
     if (!r.flagged || r.positionId === null) {
       deps.log?.(`window ${String(start)}+${String(count)}: pick ${String(r.pick)} was stale, retry next round`);
@@ -91,8 +94,9 @@ export async function sweepWindow(
 /** One full pass over the market. */
 export async function runRound(deps: KeeperDeps): Promise<WindowResult[]> {
   const n = await deps.positionCount();
-  const batch = await deps.maxBatch();
+  const size = await deps.pageSize();
   const results: WindowResult[] = [];
-  for (const [start, count] of windows(n, batch)) results.push(await sweepWindow(deps, start, count));
+  for (const [page, [start, count]] of pages(n, size).entries())
+    results.push(await sweepWindow(deps, BigInt(page), start, count));
   return results;
 }

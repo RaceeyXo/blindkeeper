@@ -52,11 +52,11 @@ export function viemKeeperDeps(opts: {
         functionName: 'positionCount',
       });
     },
-    async maxBatch() {
-      return Number(await read('MAX_BATCH'));
+    async pageSize() {
+      return Number(await read('PAGE_SIZE'));
     },
-    async sweep(start, count) {
-      const receipt = await send('sweep', [start, count]);
+    async sweep(page) {
+      const receipt = await send('sweep', [page]);
       const events = parseEventLogs({ abi, logs: receipt.logs, eventName: 'SweepRequested' });
       if (events.length === 0) throw new Error('SweepRequested not found');
       const ev = events[0];

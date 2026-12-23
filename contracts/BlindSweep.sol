@@ -12,11 +12,11 @@ interface ISweepableMarket {
 }
 
 /// @title BlindSweep
-/// @notice Checks the health of a window of positions under encryption and makes exactly one value publicly
+/// @notice Checks the health of a page of positions under encryption and makes exactly one value publicly
 ///         decryptable: `pick`, the offset of the lowest-indexed unhealthy, not-yet-flagged position in the window,
 ///         or NONE.
 ///         Anyone (a keeper) may sweep and finalize.
-/// @dev    Flow: sweep(start, count) -> relayer public decryption of pick -> finalize(requestId, cleartext, proof).
+/// @dev    Flow: sweep(page) -> relayer public decryption of pick -> finalize(requestId, cleartext, proof).
 ///         finalize checks the KMS signature on chain, then flags the position in the market, unless the position
 ///         changed at or after the sweep block (stale result).
 ///
@@ -26,6 +26,9 @@ contract BlindSweep is ZamaBscConfig {
     uint8 public constant NONE = type(uint8).max;
     /// @notice Largest window per sweep, set by the per-transaction HCU cap.
     uint8 public constant MAX_BATCH = 20;
+    /// @notice Sweeps cover whole, fixed pages of the book. If callers could choose the window, a window of one
+    ///         position, or two windows that differ by one, would reveal the health of a named borrower.
+    uint8 public constant PAGE_SIZE = 10;
 
     struct Request {
         uint64 start;
@@ -42,7 +45,7 @@ contract BlindSweep is ZamaBscConfig {
     /// @param flagged True if the market flagged the position; false for NONE or a stale result.
     event SweepFinalized(uint256 indexed requestId, uint8 pick, uint256 positionId, bool flagged);
 
-    error BadWindow(uint256 start, uint256 count, uint256 positions);
+    error UnknownPage(uint256 page, uint256 pages);
     error UnknownRequest(uint256 requestId);
     error AlreadyFinalized(uint256 requestId);
     error PickOutOfRange(uint256 pick, uint256 count);
@@ -51,10 +54,24 @@ contract BlindSweep is ZamaBscConfig {
         market = market_;
     }
 
-    /// @notice Sweeps positions [start, start + count).
-    function sweep(uint256 start, uint256 count) external returns (uint256 requestId) {
+    /// @notice Number of pages. The last page absorbs a short remainder, so it holds 10 to 19 positions, and every page
+    ///         holds at least PAGE_SIZE unless the whole book is smaller than that.
+    function pageCount() public view returns (uint256) {
         uint256 n = market.positionCount();
-        if (count == 0 || count > MAX_BATCH || start + count > n) revert BadWindow(start, count, n);
+        return n == 0 ? 0 : n < PAGE_SIZE ? 1 : n / PAGE_SIZE;
+    }
+
+    /// @notice The window [start, start + count) of a page.
+    function pageWindow(uint256 page) public view returns (uint256 start, uint256 count) {
+        uint256 pages = pageCount();
+        if (page >= pages) revert UnknownPage(page, pages);
+        start = page * PAGE_SIZE;
+        count = page == pages - 1 ? market.positionCount() - start : PAGE_SIZE;
+    }
+
+    /// @notice Sweeps one page. Anyone may call.
+    function sweep(uint256 page) external returns (uint256 requestId) {
+        (uint256 start, uint256 count) = pageWindow(page);
 
         uint128 k = uint128(market.priceTimesLt()); // market guarantees k <= 2^64 - 1
 

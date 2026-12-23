@@ -12,7 +12,8 @@ which leaks every position's health on every check.
 
 ## Claim
 
-BlindKeeper leaks only what any working liquidation system must leak: **that a position was liquidated, and when.**
+BlindKeeper reveals **which positions are flagged, and when**, and what that implies about their page (D-021). It never
+reveals an amount, a liquidation price or a losing bid.
 
 ## Modules
 
@@ -23,8 +24,8 @@ BlindKeeper leaks only what any working liquidation system must leak: **that a p
   **move zero instead of reverting** when they would leave the position unhealthy (D-011).
 - Per position: encrypted `collateral`, `debt`, `debtScaled = debt * 1e12` (euint128, D-010), and public
   `lastUpdateBlock` and `flagged`.
-- `flag(id, sweepBlock)` is called only by BlindSweep and is ignored when the result is stale. Flagged positions are
-  frozen (D-012).
+- `flag(id, sweepBlock)` is called only by BlindSweep and is ignored when the result is stale. Flagged positions
+  cannot borrow or withdraw, but can deposit and repay (D-012, D-022).
 - `liquidate(id, liquidator, discountBps)` and `unflag(id)` are callable only by the auction (`setAuction`, once).
   `liquidate` pulls the encrypted debt and releases `min(C, D·(1+discount)/P)` collateral only if the debt arrived
   (D-014).
@@ -32,7 +33,7 @@ BlindKeeper leaks only what any working liquidation system must leak: **that a p
 
 ### BlindSweep (`contracts/BlindSweep.sol`)
 
-For a window `start .. start+count-1` (count ≤ 20):
+For a fixed page `start .. start+count-1` (10 to 19 positions, or the whole book if smaller; D-021):
 
 ```
 unhealthy_i = C_i * (P * LT)  <  debtScaled_i                    // ebool, euint128

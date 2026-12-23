@@ -71,7 +71,7 @@ void describe('Liquidator bots', async function () {
       await market.write[fn]([e.externalEuint64, e.inputProof], { account: bob.account });
     }
     await oracle.write.setPrice([450n * USD]);
-    await sweep.write.sweep([0n, 1n]);
+    await sweep.write.sweep([0n]);
     const [, , , , h] = await sweep.read.request([0n]);
     const d = await fhevm.helpers.decryptPublicUint8WithSignatures({ euint8: h });
     await sweep.write.finalize([0n, d.checkSignaturesArgs.abiEncodedCleartexts, d.checkSignaturesArgs.decryptionProof]);

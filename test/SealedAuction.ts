@@ -65,7 +65,7 @@ void describe('SealedAuction', async function () {
     await oracle.write.setPrice([450n * USD]);
 
     // sweep + flag
-    await sweep.write.sweep([0n, 1n]);
+    await sweep.write.sweep([0n]);
     const [, , , , pickHandle] = await sweep.read.request([0n]);
     const d = await fhevm.helpers.decryptPublicUint8WithSignatures({ euint8: pickHandle });
     await sweep.write.finalize([0n, d.checkSignaturesArgs.abiEncodedCleartexts, d.checkSignaturesArgs.decryptionProof]);

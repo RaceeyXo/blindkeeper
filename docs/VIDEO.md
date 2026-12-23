@@ -1,70 +1,65 @@
-# Demo video script (about 3 minutes)
+# Demo video script (target 2:45, limit 3:00)
 
-Record at 1440×900 or larger, browser zoom 100%. Open the demo with `npm run demo:dev`. Use **Live** mode after the
-testnet deploy, or **Replay** before it. Narration is in quotes. Shots are in brackets.
+Record at 1440×900 or larger, browser zoom 100%, in **Live** mode on BSC testnet. If a shot uses Replay, say so on
+screen. Narration is in quotes, shots in brackets. The payoff lands before 1:00.
 
-## 0:00 – 0:20 · The problem
+## 0:00 – 0:15 · Funmi's problem
 
-[Demo page, top. BNB at $600. Both panels visible.]
+[Demo page, public panel, Funmi's row and its trigger price.]
 
-"Confidential lending hides everyone's collateral and debt. Good for privacy. But liquidations need to know who is
-underwater, so either nobody can liquidate, or someone decrypts everything and the privacy is gone."
+"This is Funmi. She borrowed $4,700 against her BNB. On a public market, everyone can see the exact price that
+liquidates her: $587.50. A bot is already waiting there."
 
-## 0:20 – 0:45 · What a hunter sees in a public market
+## 0:15 – 0:30 · What it costs her
 
-[Point at the PublicLend heatmap and the 'Liquidated below' column.]
+[Drop the price to $580. The hunter's line appears.]
 
-"Here is a normal, transparent market. Anyone can read every position, and with it the exact price that liquidates
-each one. This map is a hunter's shopping list: $4,700 of debt turns liquidatable at $587.50, $4,500 at $562.50, and
-so on."
+"BNB touches $580 and the bot takes her position with a fixed 8% bonus. That is $376 of her money."
 
-## 0:45 – 1:05 · The same borrowers, encrypted
+## 0:30 – 0:55 · The same crash, encrypted (the moment)
 
-[Move to the BlindKeeper panel. Hover a ciphertext handle.]
+[Cut to the BlindKeeper panel. Ciphertext handles, then the pick, then the settle line.]
 
-"Same six borrowers in BlindKeeper. Collateral and debt are FHE ciphertexts. There is no map to draw. Status says
-'unknown', for everyone, including the hunter."
+"Same loan, same crash, on BlindKeeper. Nobody can see her trigger. The contract finds her position without decrypting
+it, and liquidators bid against each other in secret. Here the winning bid is 3%. She pays $141, not $376."
 
-## 1:05 – 1:45 · The crash
+## 0:55 – 1:35 · How it works
 
-[Click $580, then $540. Let the event logs fill.]
+[Diagram: sweep, auction, settle.]
 
-"BNB falls to $580. On the left, the hunter liquidates Funmi the instant the price crosses, and takes the fixed 8%
-bonus.
+"Zama's FHE lets the contract check a whole page of loans while they stay encrypted. It reveals one thing: which
+position is unhealthy. Not the amount, not by how much. Nobody can ask about one chosen borrower. Bids are encrypted
+too. Only the winner and the winning discount are ever decrypted. Losing bids never are."
 
-On the right, the keeper runs an encrypted sweep. It checks every position's health under FHE and reveals exactly one
-thing: position 5 is unhealthy. Not by how much, not anyone else's state."
+## 1:35 – 2:05 · She can still save it
 
-## 1:45 – 2:20 · The sealed auction
+[Repay while flagged, then settle. Balances do not move.]
 
-[Point at the bid, reveal and settle lines in the BlindKeeper log.]
+"And a flag is not a sentence. If Funmi repays, or the price recovers, the contract checks her health again before it
+settles. If she is healthy, nothing moves."
 
-"Two liquidator bots post a bond and an encrypted discount bid. The contract keeps a running minimum under
-encryption. At close, only the winning discount and the winner are decrypted, with a KMS proof checked on chain.
-Liquidator B's 6.5% bid is never revealed, to anyone.
+## 2:05 – 2:30 · What stays private
 
-Liquidator A settles at 3%. The contract pulls the encrypted debt and releases collateral only if the payment really
-arrived, because confidential tokens move zero instead of reverting."
+[The 'What an observer learns' table.]
 
-## 2:20 – 2:45 · Results
+"Amounts, liquidation prices and losing bids stay encrypted. What is public: who has a position, who was flagged and
+when, and who won."
 
-[Click Play crash to run to $460. Scroll to the tiles and the 'What an observer learns' table.]
+## 2:30 – 2:45 · Close
 
-"Four liquidations in each market. In the public one the hunter took 8% every time. In BlindKeeper the auction
-cleared at 3%, so the borrowers kept the difference. And the observer learned only what any liquidation system has
-to reveal: that a position was liquidated, and when."
+[BscScan: verified contracts and the settle transaction. Then the live URL.]
 
-## 2:45 – 3:00 · Close
+"Live on BNB Smart Chain testnet, verified, 83 tests. BlindKeeper. Liquidations without the leaks."
 
-[Terminal: `npm test` summary, then BscScan page of a verified contract (after deploy).]
+## Notes
 
-"Contracts verified on BNB Chain testnet, 79 tests, every FHE cost measured against the network's limits. BlindKeeper:
-liquidations without the leaks."
+- $376 and $141 are 8% and 3% of $4,700. The 3% is what our demo bot bids, not a market result. Say "here".
+- Re-check every figure against the final recording.
 
 ## Checklist before recording
 
-- [ ] `npm run record:demo` re-run if contracts changed, and `web/public/scenario.json` committed.
 - [ ] Testnet deployed and verified; `web/public/deployment.json` committed; Live mode shows the block number.
-- [ ] Keeper and both liquidators running before the price drop (Live mode).
+- [ ] Keeper and both liquidators running before the price drop.
 - [ ] Borrowers seeded with `npm run seed:bsc`.
-- [ ] Price drops in Live mode: `npm run price:bsc -- 580`, then 540, 500, 460.
+- [ ] A flagged position ready for the repay shot.
+- [ ] Price drops: `npm run price:bsc -- 580`, then 540, 500, 460.

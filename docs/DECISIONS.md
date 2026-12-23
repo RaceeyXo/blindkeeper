@@ -251,3 +251,23 @@ liquidators.
 (`keccak256(key ‖ "blindkeeper-borrower-i")`), so reruns are idempotent and no new secrets are needed. The deployer
 funds each with 0.01 tBNB for gas. `price:bsc -- <usd>` moves the shared oracle. `verify:bsc` verifies every contract
 using the constructor inputs that `deploy:bsc` now records.
+
+## D-021: Sweeps cover fixed pages (supersedes the free window in D-010)
+
+`sweep(start, count)` let any caller sweep one position and read whether that borrower is healthy, or subtract two
+overlapping windows to get the same answer. `sweep(page)` covers a fixed page of `PAGE_SIZE = 10`. The last page
+absorbs the remainder (10 to 19 positions), so no page is smaller than 10 once the book has 10 positions, and it still
+fits `MAX_BATCH = 20`. Measured at 19 positions: 18,355,248 HCU, depth 1,956,032.
+
+What remains: a pick implies that lower unflagged positions in the page are healthy at that price, and `NONE` implies
+all of them are. A keeper must learn this to stop sweeping.
+
+## D-022: Health is re-checked at settlement; a flagged owner can cure (supersedes the freeze in D-012 and D-015)
+
+The flag is public and can be out of date by the time the auction ends. `liquidate` now evaluates health again under
+encryption at the current price and multiplies it into the payment gate, so a position that is healthy again loses
+nothing and is released. `deposit` and `repay` stay open while flagged; `borrow` and `withdraw` do not. A token
+repayment cannot block liquidation, because the re-check looks at health, not at whether the position changed.
+
+`PositionLiquidated` therefore means the auction was executed, not that value moved. Settle now costs 4,817,354 HCU
+(was 3,831,288); depth is unchanged at 2,634,064.

@@ -7,8 +7,8 @@ Confidential lending hides each position's collateral and debt. That also hides 
 can liquidate, and the market goes insolvent. The usual fix decrypts positions to check them, and that throws the
 privacy away. BlindKeeper checks health under encryption and sells unhealthy positions in a sealed-bid auction.
 
-**Claim:** BlindKeeper leaks only what any working liquidation system must leak: that a position was liquidated, and
-when.
+**Claim:** BlindKeeper never reveals an amount, a liquidation price or a losing bid. It reveals which positions are
+flagged and when, and what that implies about the rest of the page (see Known limitations).
 
 ## How it works
 
@@ -16,13 +16,13 @@ when.
  price drops
      │
      ▼
- BlindSweep.sweep(window of ≤ 20 positions)            all under FHE, nothing decrypted
+ BlindSweep.sweep(page of 10 to 19 positions)           all under FHE, nothing decrypted
    unhealthy_i = C_i · P · LT  <  D_i · 1e4 · 1e8          (euint128)
    pick = lowest unhealthy index, or NONE                   (FHE.select chain)
    makePubliclyDecryptable(pick)                            ◄── the only value revealed
      │  keeper: relayer decrypts pick, KMS signs
      ▼
- BlindSweep.finalize(pick, proof) ──► LendingMarket.flag(position)   (frozen until liquidated)
+ BlindSweep.finalize(pick, proof) ──► LendingMarket.flag(position)   (owner can still repay or top up)
      │
      ▼
  SealedAuction  open ─► bid* (public bond + encrypted discount) ─► close
@@ -31,6 +31,7 @@ when.
      │
      ▼
  LendingMarket.liquidate(winner, discount)
+   re-check health under encryption: if the price recovered or the owner cured it, nothing moves
    pull the encrypted debt from the winner, then release
    min(C, D · (1 + discount) / P) collateral only if the debt actually arrived   (gated on the ERC-7984 result)
    leftover collateral stays with the borrower
@@ -69,21 +70,21 @@ contracts directly. See [`web/README.md`](web/README.md).
 
 ## Repository
 
-| Path                                            | What it is                                                                  |
-| ----------------------------------------------- | --------------------------------------------------------------------------- |
-| `contracts/LendingMarket.sol`                   | Confidential lending: encrypted deposit, withdraw, borrow, repay, liquidate |
-| `contracts/BlindSweep.sol`                      | Encrypted health check over up to 20 positions; only `pick` is revealed     |
-| `contracts/SealedAuction.sol`                   | Sealed-bid liquidation auction; only `minBid` and `winner` are revealed     |
-| `contracts/public/PublicLend.sol`               | Plaintext twin of the market, for comparison                                |
-| `contracts/MockOracle.sol`                      | Public price feed, 8 decimals, owner-only `setPrice`                        |
-| `contracts/tokens/ConfidentialUSD.sol` / `…BNB` | `cUSD` / `cBNB`, ERC-7984 demo tokens with a faucet                         |
-| `contracts/spikes/HealthSpike.sol`              | Phase 1 spike of the sweep                                                  |
-| `bots/keeper/`                                  | Keeper: sweep, public decryption through the relayer, finalize              |
-| `bots/liquidator/`                              | Liquidators: open, bid, reveal, settle, by strategy                         |
-| `bots/hunter/`                                  | Hunter heatmap: what a hunter can see in each market                        |
-| `web/`                                          | Split-screen demo page (Next.js, static export)                             |
-| `docs/ARCHITECTURE.md`                          | Design                                                                      |
-| `docs/DECISIONS.md`                             | Every decision, with measured FHE limits and known limitations              |
+| Path                                            | What it is                                                                     |
+| ----------------------------------------------- | ------------------------------------------------------------------------------ |
+| `contracts/LendingMarket.sol`                   | Confidential lending: encrypted deposit, withdraw, borrow, repay, liquidate    |
+| `contracts/BlindSweep.sol`                      | Encrypted health check over a fixed page of positions; only `pick` is revealed |
+| `contracts/SealedAuction.sol`                   | Sealed-bid liquidation auction; only `minBid` and `winner` are revealed        |
+| `contracts/public/PublicLend.sol`               | Plaintext twin of the market, for comparison                                   |
+| `contracts/MockOracle.sol`                      | Public price feed, 8 decimals, owner-only `setPrice`                           |
+| `contracts/tokens/ConfidentialUSD.sol` / `…BNB` | `cUSD` / `cBNB`, ERC-7984 demo tokens with a faucet                            |
+| `contracts/spikes/HealthSpike.sol`              | Phase 1 spike of the sweep                                                     |
+| `bots/keeper/`                                  | Keeper: sweep, public decryption through the relayer, finalize                 |
+| `bots/liquidator/`                              | Liquidators: open, bid, reveal, settle, by strategy                            |
+| `bots/hunter/`                                  | Hunter heatmap: what a hunter can see in each market                           |
+| `web/`                                          | Split-screen demo page (Next.js, static export)                                |
+| `docs/ARCHITECTURE.md`                          | Design                                                                         |
+| `docs/DECISIONS.md`                             | Every decision, with measured FHE limits and known limitations                 |
 
 ## Install and test
 
@@ -92,7 +93,7 @@ Requires Node.js 22.23.4 or later.
 ```bash
 npm install
 npm run compile
-npm test           # 79 mock-mode tests, including the HCU limit probes
+npm test           # 83 mock-mode tests, including the HCU limit probes
 npm run lint
 npm run build:ts
 ```
@@ -101,12 +102,12 @@ npm run build:ts
 
 Per-transaction caps on BSC testnet (read on chain, same as the mock): 20,000,000 HCU total, 5,000,000 depth.
 
-| Operation                 | HCU              | Depth            |
-| ------------------------- | ---------------- | ---------------- |
-| Sweep, per position       | 966,064          |                  |
-| Sweep of 20 (`MAX_BATCH`) | 19,321,312       | 2,011,032        |
-| Bid (first / later)       | 88,032 / 310,032 | 88,000 / 255,000 |
-| Settle (liquidate)        | 3,831,288        | 2,634,064        |
+| Operation                                    | HCU              | Depth            |
+| -------------------------------------------- | ---------------- | ---------------- |
+| Sweep, per position                          | 966,064          |                  |
+| Largest page (19)                            | 18,355,248       | 1,956,032        |
+| Bid (first / later)                          | 88,032 / 310,032 | 88,000 / 255,000 |
+| Settle (liquidate, with the health re-check) | 4,817,354        | 2,634,064        |
 
 Details: `docs/DECISIONS.md`, D-007, D-010, D-014, D-015.
 
@@ -137,7 +138,10 @@ caps.
 
 - A sealed-auction winner who settles without enough cUSD moves nothing and still gets their bond back. The auction
   cannot see the failed payment without decrypting it. The position is re-flagged and re-auctioned (D-015).
-- A flagged position stays frozen until it is liquidated, even if the price recovers (D-015).
+- A sweep that picks a position also implies that every lower, unflagged position in that page is healthy at the
+  current price, and `NONE` implies the whole page is. No amounts or distances to liquidation are revealed.
+- Pages are fixed so a caller cannot sweep one named borrower. A book with fewer than 10 positions is a single page,
+  so privacy there is only as good as the number of positions in it.
 - Bidders are public through their bonds; their bids are not.
 - The oracle is a mock with an owner-set price.
 
