@@ -17,7 +17,8 @@ interface Deployment {
   initialPrice: string;
   auctionParams: { biddingPeriod: string; settleWindow: string; bondWei: string };
   cBNB: string;
-  cUSD: string;
+  debtTokenSource: 'zama' | 'demo';
+  debtToken: string;
   oracle: string;
   market: string;
   blindSweep: string;
@@ -32,11 +33,15 @@ async function main(): Promise<void> {
   const d = JSON.parse(readFileSync(file, 'utf8')) as Deployment;
   const a = d.auctionParams;
 
+  // Zama's cUSDCMock and USDCMock are theirs and already deployed; only our own contracts are verified here.
+  const demo = d.debtTokenSource === 'demo';
   const targets: [string, string, unknown[]][] = [
     ['contracts/tokens/ConfidentialBNB.sol:ConfidentialBNB', d.cBNB, []],
-    ['contracts/tokens/ConfidentialUSD.sol:ConfidentialUSD', d.cUSD, []],
+    ...(demo
+      ? [['contracts/tokens/ConfidentialUSD.sol:ConfidentialUSD', d.debtToken, []] as [string, string, unknown[]]]
+      : []),
     ['contracts/MockOracle.sol:MockOracle', d.oracle, [d.deployer, BigInt(d.initialPrice)]],
-    ['contracts/LendingMarket.sol:LendingMarket', d.market, [d.deployer, d.cBNB, d.cUSD, d.oracle, d.ltBps]],
+    ['contracts/LendingMarket.sol:LendingMarket', d.market, [d.deployer, d.cBNB, d.debtToken, d.oracle, d.ltBps]],
     ['contracts/BlindSweep.sol:BlindSweep', d.blindSweep, [d.market]],
     [
       'contracts/SealedAuction.sol:SealedAuction',
@@ -44,7 +49,9 @@ async function main(): Promise<void> {
       [d.deployer, d.market, BigInt(a.biddingPeriod), BigInt(a.settleWindow), BigInt(a.bondWei)],
     ],
     ['contracts/public/DemoERC20.sol:DemoERC20', d.publicBNB, ['Demo BNB', 'BNB']],
-    ['contracts/public/DemoERC20.sol:DemoERC20', d.publicUSD, ['Demo USD', 'USD']],
+    ...(demo
+      ? [['contracts/public/DemoERC20.sol:DemoERC20', d.publicUSD, ['Demo USD', 'USD']] as [string, string, unknown[]]]
+      : []),
     ['contracts/public/PublicLend.sol:PublicLend', d.publicLend, [d.publicBNB, d.publicUSD, d.oracle, d.ltBps]],
   ];
 
