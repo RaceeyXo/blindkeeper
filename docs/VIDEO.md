@@ -28,7 +28,7 @@ it, and liquidators bid against each other in secret. Here the winning bid is 3%
 [Diagram: sweep, auction, settle.]
 
 "Zama's FHE lets the contract check a whole page of loans while they stay encrypted. It reveals one thing: which
-position is unhealthy. Not the amount, not by how much. Nobody can ask about one chosen borrower. Bids are encrypted
+position is unhealthy. Not the amount, not by how much. Nobody can choose which borrower it checks. Bids are encrypted
 too. Only the winner and the winning discount are ever decrypted. Losing bids never are."
 
 ## 1:35 – 2:05 · She can still save it
@@ -49,7 +49,7 @@ when, and who won."
 
 [BscScan: verified contracts and the settle transaction. Then the live URL.]
 
-"Live on BNB Smart Chain testnet, verified, 83 tests. BlindKeeper. Liquidations without the leaks."
+"Live on BNB Smart Chain testnet, verified, 87 tests. BlindKeeper. Liquidations without the leaks."
 
 ## Notes
 

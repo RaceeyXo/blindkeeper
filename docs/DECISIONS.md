@@ -271,3 +271,34 @@ repayment cannot block liquidation, because the re-check looks at health, not at
 
 `PositionLiquidated` therefore means the auction was executed, not that value moved. Settle now costs 4,817,354 HCU
 (was 3,831,288); depth is unchanged at 2,634,064.
+
+## D-023: Random-offset pick, one open request per page, no stale-result check (amends D-021, D-022)
+
+Review of D-021 and D-022 found two problems, both reproduced in mock mode.
+
+1. **Reading one borrower.** `sweep` makes `pick` decryptable before `finalize`, and `pick` was the lowest unhealthy
+   index. Anyone could sweep, decrypt and never finalize. A pick of 0 meant "position 0 is unhealthy" with no flag;
+   any other result meant it was healthy. A pick of `j` proved positions `0..j-1` healthy.
+2. **Blocking a page.** `flag` ignored results for positions changed at or after the sweep block. An unhealthy
+   borrower could make an encrypted zero deposit between `sweep` and `finalize` every round. Their pick was always
+   stale, and the keeper never reached the unhealthy positions above them in the page.
+
+Changes:
+
+- **Random offset.** `sweep` computes `after_j`, the lowest unhealthy unflagged index at or after `j`, for every `j`
+  (the same select chain as before, keeping the intermediate values). Four `FHE.randEbool` bits pick `after_r` through
+  a 16-leaf select tree; leaf `i` holds `after_{i mod count}`. If that is `NONE`, the pick wraps around to `after_0`.
+  A pick no longer implies anything certain about lower positions. The offset is not uniform when 16 is not a multiple
+  of the page size (for 10, offsets 0 to 5 are twice as likely as 6 to 9). That is the price of a fixed, small HCU
+  cost: about 1,000,000 HCU per sweep. The largest page (19) now measures 19,366,248 HCU, depth 2,286,032, against
+  the 20,000,000 cap.
+- **One open request per page, no expiry.** `sweep` reverts `PageBusy` while the page's last request is unfinalized.
+  `finalize` stays open to anyone, and the keeper finalizes any open request before it sweeps. So a decrypted pick
+  cannot be read and dropped: it becomes a public flag. A cooldown and an expiry window were considered and left
+  out: the cooldown only delays liquidation, and an expiry would let someone read a pick and wait for it to lapse.
+- **No stale-result check in `flag`.** D-022 made the flag safe to be wrong: `liquidate` re-checks health and moves
+  nothing for a healthy position. So `flag` now flags even if the position changed after the sweep. A borrower who
+  cured in between is flagged anyway and spared at settlement. Until then they cannot borrow or withdraw.
+
+Not changed: `PositionLiquidated` is still emitted when settlement moves nothing (D-022). The demo's Live mode and the
+recorder label it as a liquidation; that is tracked separately.

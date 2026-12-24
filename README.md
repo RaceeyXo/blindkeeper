@@ -8,7 +8,7 @@ can liquidate, and the market goes insolvent. The usual fix decrypts positions t
 privacy away. BlindKeeper checks health under encryption and sells unhealthy positions in a sealed-bid auction.
 
 **Claim:** BlindKeeper never reveals an amount, a liquidation price or a losing bid. It reveals which positions are
-flagged and when, and what that implies about the rest of the page (see Known limitations).
+flagged and when, and a little about the rest of that page (see Known limitations).
 
 ## How it works
 
@@ -18,7 +18,8 @@ flagged and when, and what that implies about the rest of the page (see Known li
      ▼
  BlindSweep.sweep(page of 10 to 19 positions)           all under FHE, nothing decrypted
    unhealthy_i = C_i · P · LT  <  D_i · 1e4 · 1e8          (euint128)
-   pick = lowest unhealthy index, or NONE                   (FHE.select chain)
+   pick = first unhealthy from an encrypted random offset   (FHE.select chain, FHE.randEbool)
+          or NONE; one open request per page
    makePubliclyDecryptable(pick)                            ◄── the only value revealed
      │  keeper: relayer decrypts pick, KMS signs
      ▼
@@ -93,7 +94,7 @@ Requires Node.js 22.23.4 or later.
 ```bash
 npm install
 npm run compile
-npm test           # 83 mock-mode tests, including the HCU limit probes
+npm test           # 87 mock-mode tests, including the HCU limit probes
 npm run lint
 npm run build:ts
 ```
@@ -105,11 +106,14 @@ Per-transaction caps on BSC testnet (read on chain, same as the mock): 20,000,00
 | Operation                                    | HCU              | Depth            |
 | -------------------------------------------- | ---------------- | ---------------- |
 | Sweep, per position                          | 966,064          |                  |
-| Largest page (19)                            | 18,355,248       | 1,956,032        |
+| Random offset, per sweep                     | about 1,000,000  |                  |
+| Largest page (19)                            | 19,366,248       | 2,286,032        |
 | Bid (first / later)                          | 88,032 / 310,032 | 88,000 / 255,000 |
 | Settle (liquidate, with the health re-check) | 4,817,354        | 2,634,064        |
 
-Details: `docs/DECISIONS.md`, D-007, D-010, D-014, D-015.
+The largest page uses 97% of the cap, so `PAGE_SIZE` cannot grow without splitting the sweep.
+
+Details: `docs/DECISIONS.md`, D-007, D-010, D-014, D-015, D-023.
 
 ## Running on BSC testnet
 
@@ -138,8 +142,13 @@ caps.
 
 - A sealed-auction winner who settles without enough cUSD moves nothing and still gets their bond back. The auction
   cannot see the failed payment without decrypting it. The position is re-flagged and re-auctioned (D-015).
-- A sweep that picks a position also implies that every lower, unflagged position in that page is healthy at the
-  current price, and `NONE` implies the whole page is. No amounts or distances to liquidation are revealed.
+- `NONE` reveals that every unflagged position in the page is healthy at the current price. A pick starts from an
+  encrypted random offset, so it reveals which position is unhealthy but only a little about the others: a pick of
+  `j` makes it somewhat more likely that the positions just before `j` are healthy. The offset is drawn from 16
+  values and reduced mod the page size, so for a page of 10 some offsets are twice as likely as others (D-023).
+- A pick that anyone decrypts cannot be dropped: the page's next sweep waits until someone finalizes it, and the
+  keeper does. Finalizing an old pick can flag a position that has since recovered; it is spared at settlement but
+  cannot borrow or withdraw until the auction ends (D-023).
 - Pages are fixed so a caller cannot sweep one named borrower. A book with fewer than 10 positions is a single page,
   so privacy there is only as good as the number of positions in it.
 - Bidders are public through their bonds; their bids are not.
