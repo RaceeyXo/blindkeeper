@@ -81,9 +81,9 @@ void describe('LendingMarket + BlindSweep', async function () {
     await env.market.write.withdraw([e.externalEuint64, e.inputProof], { account: user.account });
   }
 
-  /** Sweeps a window, publicly decrypts pick, finalizes. Returns the pick and whether a position was flagged. */
-  async function sweepAndFinalize(env: Env, start: bigint, count: bigint, beforeFinalize?: () => Promise<void>) {
-    await env.sweep.write.sweep([start, count]);
+  /** Sweeps a page, publicly decrypts pick, finalizes. Returns the pick and whether a position was flagged. */
+  async function sweepAndFinalize(env: Env, page: bigint, beforeFinalize?: () => Promise<void>) {
+    await env.sweep.write.sweep([page]);
     const requestId = (await env.sweep.read.requestCount()) - 1n;
     const [, , , , pickHandle] = await env.sweep.read.request([requestId]);
     const { clearValue, checkSignaturesArgs } = await fhevm.helpers.decryptPublicUint8WithSignatures({
@@ -220,7 +220,7 @@ void describe('LendingMarket + BlindSweep', async function () {
       await depositBnb(env, bob, 10n);
       await borrow(env, bob, 4_000n);
 
-      assert.equal(await sweepAndFinalize(env, 0n, 2n), 255);
+      assert.equal(await sweepAndFinalize(env, 0n), 255);
       assert.equal(await isFlagged(env, 1n), false);
     });
 
@@ -233,7 +233,7 @@ void describe('LendingMarket + BlindSweep', async function () {
 
       await env.oracle.write.setPrice([450n * USD]);
 
-      assert.equal(await sweepAndFinalize(env, 0n, 2n), 1);
+      assert.equal(await sweepAndFinalize(env, 0n), 1);
       assert.equal(await isFlagged(env, 0n), false);
       assert.equal(await isFlagged(env, 1n), true);
     });
@@ -246,49 +246,121 @@ void describe('LendingMarket + BlindSweep', async function () {
       await borrow(env, bob, 4_000n);
       await env.oracle.write.setPrice([450n * USD]); // both unhealthy
 
-      assert.equal(await sweepAndFinalize(env, 0n, 2n), 0);
-      assert.equal(await sweepAndFinalize(env, 0n, 2n), 1);
-      assert.equal(await sweepAndFinalize(env, 0n, 2n), 255);
+      // The order depends on the encrypted random offset (D-023); both get flagged, then the page is clear.
+      const picks = [await sweepAndFinalize(env, 0n), await sweepAndFinalize(env, 0n)];
+      assert.deepEqual(picks.toSorted(), [0, 1]);
+      assert.equal(await sweepAndFinalize(env, 0n), 255);
       assert.equal(await isFlagged(env, 0n), true);
       assert.equal(await isFlagged(env, 1n), true);
     });
 
-    void it('freezes a flagged position', async function () {
+    void it('a flagged position cannot borrow or withdraw', async function () {
       const env = await setup();
       await depositBnb(env, bob, 10n);
       await borrow(env, bob, 4_000n);
       await env.oracle.write.setPrice([450n * USD]);
-      await sweepAndFinalize(env, 0n, 1n);
+      await sweepAndFinalize(env, 0n);
 
       const e = await enc(env, bob, 1n);
       for (const call of [
         env.market.write.borrow([e.externalEuint64, e.inputProof], { account: bob.account }),
-        env.market.write.repay([e.externalEuint64, e.inputProof], { account: bob.account }),
         env.market.write.withdraw([e.externalEuint64, e.inputProof], { account: bob.account }),
-        env.market.write.deposit([e.externalEuint64, e.inputProof], { account: bob.account }),
       ]) {
         await viem.assertions.revertWithCustomError(call, env.market, 'PositionIsFlagged');
       }
     });
 
-    void it('ignores a stale result when the position changed after the sweep', async function () {
+    void it('flags even if the position changed after the sweep: one borrower cannot stall the page', async function () {
+      const env = await setup();
+      // Alice and Bob are both unhealthy at $450. Before every finalize, Alice makes a zero deposit, which used to make
+      // the result "stale" and stop the keeper before it reached Bob (D-023).
+      await depositBnb(env, alice, 10n);
+      await borrow(env, alice, 4_000n);
+      await depositBnb(env, bob, 10n);
+      await borrow(env, bob, 4_000n);
+      await env.oracle.write.setPrice([450n * USD]);
+
+      const touch = async () => {
+        const e = await enc(env, alice, 0n);
+        await env.market.write.deposit([e.externalEuint64, e.inputProof], { account: alice.account });
+      };
+      const picks = [await sweepAndFinalize(env, 0n, touch), await sweepAndFinalize(env, 0n, touch)];
+      assert.deepEqual(picks.toSorted(), [0, 1]);
+      assert.equal(await isFlagged(env, 0n), true);
+      assert.equal(await isFlagged(env, 1n), true);
+    });
+
+    void it('a cure between sweep and finalize still flags, but costs the owner nothing at settlement', async function () {
       const env = await setup();
       await depositBnb(env, bob, 10n);
       await borrow(env, bob, 4_000n);
       await env.oracle.write.setPrice([450n * USD]);
 
-      const pick = await sweepAndFinalize(env, 0n, 1n, async () => {
+      const pick = await sweepAndFinalize(env, 0n, async () => {
         await repay(env, bob, 1_000n); // bob fixes the position between sweep and finalize
       });
-
       assert.equal(pick, 0);
+      assert.equal(await isFlagged(env, 0n), true);
+
+      // Settlement re-checks health: nothing moves and the flag is lifted.
+      await env.cUSD.write.mint([liquidator.account.address, 10_000n * UNIT]);
+      await env.cUSD.write.setOperator([env.market.address, Number(FOREVER)], { account: liquidator.account });
+      await env.market.write.liquidate([0n, liquidator.account.address, 800], { account: auction.account });
+      assert.equal(await balance(env.cBNB, liquidator), 0n);
+      assert.equal(await balance(env.cUSD, liquidator), 10_000n * UNIT);
       assert.equal(await isFlagged(env, 0n), false);
+    });
+
+    void it('one open request per page: a decrypted pick cannot be dropped, anyone can finalize it', async function () {
+      const env = await setup();
+      await depositBnb(env, bob, 10n);
+      await borrow(env, bob, 4_000n);
+      await env.oracle.write.setPrice([450n * USD]);
+
+      await env.sweep.write.sweep([0n], { account: alice.account });
+      const [open, requestId] = await env.sweep.read.openRequest([0n]);
+      assert.equal(open, true);
+      // A snooper decrypts and walks away; nobody, including the snooper, can sweep the page again until it is finalized.
+      const [, , , , handle] = await env.sweep.read.request([requestId]);
+      const d = await fhevm.helpers.decryptPublicUint8WithSignatures({ euint8: handle });
+      await viem.assertions.revertWithCustomError(env.sweep.write.sweep([0n]), env.sweep, 'PageBusy');
+      // Anyone (the keeper) finalizes it, so the revealed pick becomes a public flag.
+      await env.sweep.write.finalize(
+        [requestId, d.checkSignaturesArgs.abiEncodedCleartexts, d.checkSignaturesArgs.decryptionProof],
+        { account: liquidator.account },
+      );
+      assert.equal(await isFlagged(env, 0n), true);
+      assert.equal((await env.sweep.read.openRequest([0n]))[0], false);
+    });
+
+    void it('picks from a random offset: pick j says nothing about the positions below j', async function () {
+      const env = await setup();
+      // Ten positions; only 0 and 5 are unhealthy at $450. A lowest-index rule would always pick 0, and picking 5
+      // would prove 0..4 healthy. With the random offset both get picked (5 with probability 10/16 per sweep), so up
+      // to 32 sweeps miss one of them with probability below 1e-6.
+      for (const [i, user] of wallets.slice(0, 10).entries()) {
+        await depositBnb(env, user, 10n);
+        await borrow(env, user, i === 0 || i === 5 ? 4_000n : 1_000n);
+      }
+      await env.oracle.write.setPrice([450n * USD]);
+
+      const seen = new Set<number>();
+      for (let round = 0; round < 32 && seen.size < 2; round++) {
+        const pick = await sweepAndFinalize(env, 0n);
+        assert.ok(pick === 0 || pick === 5, `unexpected pick ${String(pick)}`);
+        seen.add(pick);
+        await env.market.write.unflag([BigInt(pick)], { account: auction.account });
+      }
+      assert.deepEqual(
+        [...seen].toSorted((a, b) => a - b),
+        [0, 5],
+      );
     });
 
     void it('verifies the KMS proof and refuses double finalize', async function () {
       const env = await setup();
       await depositBnb(env, alice, 1n);
-      await env.sweep.write.sweep([0n, 1n]);
+      await env.sweep.write.sweep([0n]);
       const [, , , , handle] = await env.sweep.read.request([0n]);
       const { checkSignaturesArgs } = await fhevm.helpers.decryptPublicUint8WithSignatures({ euint8: handle });
       const forged = `0x${0n.toString(16).padStart(64, '0')}` as const;
@@ -306,17 +378,32 @@ void describe('LendingMarket + BlindSweep', async function () {
       );
     });
 
-    void it('rejects bad windows', async function () {
+    void it('sweeps whole pages only: callers cannot choose the window', async function () {
       const env = await setup();
-      await depositBnb(env, alice, 1n);
-      for (const [s, c] of [
-        [0n, 0n],
-        [0n, 2n],
-        [1n, 1n],
-        [0n, 21n],
-      ] as const) {
-        await viem.assertions.revertWithCustomError(env.sweep.write.sweep([s, c]), env.sweep, 'BadWindow');
+      await viem.assertions.revertWithCustomError(env.sweep.write.sweep([0n]), env.sweep, 'UnknownPage');
+
+      const covered = async () => {
+        const out: [bigint, bigint][] = [];
+        const total = await env.sweep.read.pageCount();
+        for (let p = 0n; p < total; p++) {
+          const [start, count] = await env.sweep.read.pageWindow([p]);
+          out.push([start, count]);
+        }
+        return out;
+      };
+      for (let n = 1; n <= wallets.length && n <= 20; n++) {
+        await depositBnb(env, wallets[n - 1], 1n);
+        const got = await covered();
+        // Contiguous, complete, and never fewer than 10 positions once the book has 10.
+        let next = 0n;
+        for (const [start, count] of got) {
+          assert.equal(start, next);
+          assert.ok(count >= BigInt(Math.min(n, 10)) && count <= 19n);
+          next += count;
+        }
+        assert.equal(next, BigInt(n));
       }
+      await viem.assertions.revertWithCustomError(env.sweep.write.sweep([2n]), env.sweep, 'UnknownPage');
     });
   });
 
@@ -359,7 +446,7 @@ void describe('LendingMarket + BlindSweep', async function () {
       await depositBnb(env, bob, 10n);
       await borrow(env, bob, 4_000n);
       await env.oracle.write.setPrice([450n * USD]);
-      await sweepAndFinalize(env, 0n, 1n);
+      await sweepAndFinalize(env, 0n);
       await env.cUSD.write.mint([liquidator.account.address, 10_000n * UNIT]);
       await env.cUSD.write.setOperator([env.market.address, Number(FOREVER)], { account: liquidator.account });
       return env;
@@ -379,7 +466,7 @@ void describe('LendingMarket + BlindSweep', async function () {
       const e = await enc(env, bob, 666_667n);
       await env.market.write.withdraw([e.externalEuint64, e.inputProof], { account: bob.account });
       assert.equal(await balance(env.cBNB, bob), 666_667n);
-      assert.equal(await sweepAndFinalize(env, 0n, 1n), 255);
+      assert.equal(await sweepAndFinalize(env, 0n), 255);
     });
 
     void it('liquidate: caps the payout at the collateral', async function () {
@@ -404,8 +491,47 @@ void describe('LendingMarket + BlindSweep', async function () {
       assert.equal(await balance(env.cUSD, broke), 100n * UNIT);
       assert.equal(await isFlagged(env, 0n), false);
       // Still unhealthy: the next sweep flags it again.
-      assert.equal(await sweepAndFinalize(env, 0n, 1n), 0);
+      assert.equal(await sweepAndFinalize(env, 0n), 0);
       assert.equal(await isFlagged(env, 0n), true);
+    });
+
+    /** Asserts that liquidating bob's flagged position moved nothing and released the flag. */
+    async function assertSpared(env: Env) {
+      await env.market.write.liquidate([0n, liquidator.account.address, 500], { account: auction.account });
+      assert.equal(await balance(env.cBNB, liquidator), 0n);
+      assert.equal(await balance(env.cUSD, liquidator), 10_000n * UNIT);
+      assert.equal(await isFlagged(env, 0n), false);
+      assert.equal(await sweepAndFinalize(env, 0n), 255);
+    }
+
+    void it('liquidate: takes nothing if the price recovered after the flag', async function () {
+      const env = await flaggedBob();
+      await env.oracle.write.setPrice([600n * USD]);
+      await assertSpared(env);
+      // The debt is still owed: withdrawing everything moves zero.
+      await withdraw(env, bob, 10n);
+      assert.equal(await balance(env.cBNB, bob), 0n);
+    });
+
+    void it('liquidate: takes nothing if the owner repaid while flagged', async function () {
+      const env = await flaggedBob();
+      await repay(env, bob, 1_000n); // $3,000 against $4,500 * 80%
+      await assertSpared(env);
+    });
+
+    void it('liquidate: takes nothing if the owner topped up while flagged', async function () {
+      const env = await flaggedBob();
+      await depositBnb(env, bob, 5n);
+      await assertSpared(env);
+    });
+
+    void it('liquidate: a token repayment that does not cure the position does not stop liquidation', async function () {
+      const env = await flaggedBob();
+      await repay(env, bob, 1n);
+      await env.market.write.liquidate([0n, liquidator.account.address, 500], { account: auction.account });
+      // $3,999 * 1.05 / $450 = 9.331 BNB
+      assert.equal(await balance(env.cBNB, liquidator), 9_331_000n);
+      assert.equal(await balance(env.cUSD, liquidator), 6_001n * UNIT);
     });
 
     void it('liquidate: rejects a discount above MAX_DISCOUNT_BPS', async function () {
@@ -422,7 +548,7 @@ void describe('LendingMarket + BlindSweep', async function () {
       await depositBnb(env, bob, 10n);
       await borrow(env, bob, 4_000n);
       await env.oracle.write.setPrice([450n * USD]);
-      await sweepAndFinalize(env, 0n, 1n);
+      await sweepAndFinalize(env, 0n);
 
       await env.market.write.unflag([0n], { account: auction.account });
       assert.equal(await isFlagged(env, 0n), false);

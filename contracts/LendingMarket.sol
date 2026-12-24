@@ -119,10 +119,11 @@ contract LendingMarket is ZamaBscConfig, Ownable {
     // User operations
     // ---------------------------------------------------------------------------------------------------------------
 
-    /// @notice Deposits cBNB collateral. Opens the caller's position on first use.
+    /// @notice Deposits cBNB collateral. Opens the caller's position on first use. Allowed while flagged, so an owner
+    ///         can cure the position before it is liquidated (`liquidate` re-checks health).
     function deposit(externalEuint64 encAmount, bytes calldata inputProof) external {
         uint256 id = _idOf[msg.sender] == 0 ? _open(msg.sender) : _idOf[msg.sender] - 1;
-        Position storage pos = _live(id);
+        Position storage pos = _get(id);
 
         euint64 amount = FHE.fromExternal(encAmount, inputProof);
         FHE.allowTransient(amount, address(collateralToken));
@@ -170,10 +171,10 @@ contract LendingMarket is ZamaBscConfig, Ownable {
         _touch(id, pos, ACTION_BORROW);
     }
 
-    /// @notice Repays up to the outstanding debt in cUSD.
+    /// @notice Repays up to the outstanding debt in cUSD. Allowed while flagged, like `deposit`.
     function repay(externalEuint64 encAmount, bytes calldata inputProof) external {
         uint256 id = _myId();
-        Position storage pos = _live(id);
+        Position storage pos = _get(id);
 
         euint64 amount = FHE.min(FHE.fromExternal(encAmount, inputProof), pos.debt);
         FHE.allowTransient(amount, address(debtToken));
@@ -188,12 +189,13 @@ contract LendingMarket is ZamaBscConfig, Ownable {
     // BlindSweep and auction hooks
     // ---------------------------------------------------------------------------------------------------------------
 
-    /// @notice Called by BlindSweep with a verified pick. Ignored (returns false) when the position changed at or
-    ///         after the sweep's block, since the sweep then judged stale data.
+    /// @notice Called by BlindSweep with a verified pick. A flag is not a verdict: `liquidate` re-checks health, so a
+    ///         position that changed after the sweep is flagged anyway and spared at settlement if it is healthy then.
+    ///         (Ignoring "stale" results let an unhealthy borrower block its whole page with a zero deposit; D-023.)
     function flag(uint256 id, uint256 sweepBlock) external returns (bool) {
         if (msg.sender != blindSweep) revert NotBlindSweep();
         Position storage pos = _get(id);
-        if (pos.flagged || pos.lastUpdateBlock >= sweepBlock) return false;
+        if (pos.flagged) return false;
         pos.flagged = true;
         emit PositionFlagged(id, sweepBlock);
         return true;
@@ -211,13 +213,16 @@ contract LendingMarket is ZamaBscConfig, Ownable {
 
     /// @notice Liquidates a flagged position. Auction only.
     /// @dev    Under encryption, and without decrypting anything:
+    ///         0. re-check health at the current price: if the price recovered or the owner cured the position since it
+    ///            was flagged, every amount below becomes zero and the owner loses nothing;
     ///         1. pull the full debt D in cUSD from `liquidator` (who must have made the market a cUSD operator);
-    ///         2. `paid` = the debt actually arrived (ERC-7984 moves all or nothing, so paid <=> transferred == D);
+    ///         2. `paid` = still unhealthy, and the debt actually arrived (ERC-7984 moves all or nothing);
     ///         3. collateral owed  x = min(C, D * (BPS + discount) * PRICE_SCALE / (P * BPS)), i.e. D plus the
     ///            discount, valued at the current oracle price;
     ///         4. release x to the liquidator only if `paid`; otherwise release zero and keep the debt.
     ///         Leftover collateral stays in the position for its owner. The position is unflagged either way: if
-    ///         payment failed it is still unhealthy and the next sweep flags it again.
+    ///         payment failed it is still unhealthy and the next sweep flags it again. Which of the three happened
+    ///         (paid, unpaid, cured) is not revealed; `PositionLiquidated` only says the auction was executed.
     function liquidate(uint256 id, address liquidator, uint16 discountBps) external {
         if (msg.sender != auction) revert NotAuction();
         if (discountBps > MAX_DISCOUNT_BPS) revert DiscountTooLarge(discountBps);
@@ -227,10 +232,14 @@ contract LendingMarket is ZamaBscConfig, Ownable {
         uint256 p = oracle.price();
         euint64 debt = pos.debt;
 
-        // 1-2. Pull the debt; gate everything on the transfer result.
-        FHE.allowTransient(debt, address(debtToken));
-        euint64 received = debtToken.confidentialTransferFrom(liquidator, address(this), debt);
-        ebool paid = FHE.eq(received, debt);
+        // 0. Re-check health now. The flag may be stale: only BlindSweep's result at the sweep block is known.
+        ebool unhealthy = FHE.not(_isHealthy(pos.collateral, pos.debtScaled, _priceTimesLt()));
+
+        // 1-2. Pull the debt (zero if healthy again); gate everything on the transfer result.
+        euint64 toPull = FHE.select(unhealthy, debt, FHE.asEuint64(0));
+        FHE.allowTransient(toPull, address(debtToken));
+        euint64 received = debtToken.confidentialTransferFrom(liquidator, address(this), toPull);
+        ebool paid = FHE.and(unhealthy, FHE.eq(received, debt));
 
         // 3. D (< 2^64) * (BPS + discount) * PRICE_SCALE (< 2^41) < 2^105: no wrap.
         euint128 owed = FHE.div(

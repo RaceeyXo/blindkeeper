@@ -4,7 +4,7 @@
  *   BLINDSWEEP_ADDRESS=0x... npm run keeper            # loop forever
  *   BLINDSWEEP_ADDRESS=0x... KEEPER_ONCE=1 npm run keeper
  *
- * Each round walks the market in BlindSweep windows (MAX_BATCH positions), publicly decrypts each pick through the
+ * Each round walks the market in BlindSweep pages (PAGE_SIZE positions), publicly decrypts each pick through the
  * Zama relayer, and finalizes it on chain. Decrypts nothing but pick.
  */
 import { getAddress } from 'viem';

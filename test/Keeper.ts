@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 
 import { network } from 'hardhat';
 
-import { runRound, windows } from '../bots/keeper/core.ts';
+import { pages, runRound } from '../bots/keeper/core.ts';
 import { viemKeeperDeps } from '../bots/lib/viem-keeper-deps.ts';
 
 /**
@@ -20,13 +20,13 @@ void describe('Keeper bot', async function () {
   const UNIT = 10n ** 6n;
   const USD = 10n ** 8n;
 
-  void it('windows() splits the book into MAX_BATCH chunks', function () {
-    assert.deepEqual(windows(0n, 20), []);
-    assert.deepEqual(windows(5n, 20), [[0n, 5n]]);
-    assert.deepEqual(windows(45n, 20), [
-      [0n, 20n],
-      [20n, 20n],
-      [40n, 5n],
+  void it('pages() mirrors BlindSweep: the last page absorbs the remainder', function () {
+    assert.deepEqual(pages(0n, 10), []);
+    assert.deepEqual(pages(5n, 10), [[0n, 5n]]);
+    assert.deepEqual(pages(19n, 10), [[0n, 19n]]);
+    assert.deepEqual(pages(25n, 10), [
+      [0n, 10n],
+      [10n, 15n],
     ]);
   });
 
@@ -79,7 +79,7 @@ void describe('Keeper bot', async function () {
         };
       },
     });
-    return { oracle, market, openPosition, deps };
+    return { oracle, market, sweep, openPosition, deps };
   }
 
   void it('a round over a healthy book flags nothing', async function () {
@@ -94,7 +94,7 @@ void describe('Keeper bot', async function () {
     assert.equal(w.sweeps, 1);
   });
 
-  void it('flags every unhealthy position in one round, lowest index first', async function () {
+  void it('flags every unhealthy position in one round', async function () {
     const { oracle, market, openPosition, deps } = await setup();
     await openPosition(alice, 10n, 4_000n); // unhealthy below $500
     await openPosition(bob, 10n, 1_000n); // unhealthy below $125
@@ -103,7 +103,7 @@ void describe('Keeper bot', async function () {
 
     const [w] = await runRound(deps);
 
-    assert.deepEqual(w.flagged, [0n, 2n]);
+    assert.deepEqual(w.flagged.toSorted(), [0n, 2n]); // order follows the encrypted random offset
     assert.equal(w.clear, true);
     assert.equal(w.sweeps, 3);
     for (const [id, expected] of [
@@ -116,12 +116,13 @@ void describe('Keeper bot', async function () {
     }
   });
 
-  void it('stops on a stale result and leaves the position for the next round', async function () {
+  void it('a zero deposit between sweep and finalize no longer stops the round', async function () {
     const { oracle, market, openPosition, deps } = await setup();
     await openPosition(alice, 10n, 4_000n);
+    await openPosition(bob, 10n, 4_000n);
     await oracle.write.setPrice([450n * USD]);
 
-    // Alice touches her position (a zero deposit) between the sweep and the finalize.
+    // Alice touches her position (a zero deposit) between every sweep and finalize (D-023).
     const racing = {
       ...deps,
       decryptPick: async (handle: `0x${string}`) => {
@@ -136,13 +137,21 @@ void describe('Keeper bot', async function () {
       },
     };
 
-    const [stale] = await runRound(racing);
-    assert.equal(stale.clear, false);
-    assert.deepEqual(stale.flagged, []);
+    const [w] = await runRound(racing);
+    assert.deepEqual(w.flagged.toSorted(), [0n, 1n]);
+    assert.equal(w.clear, true);
+  });
 
-    // The next round, without the race, flags her.
-    const [next] = await runRound(deps);
-    assert.deepEqual(next.flagged, [0n]);
-    assert.equal(next.clear, true);
+  void it('finalizes a request someone else left open before sweeping the page', async function () {
+    const { oracle, sweep, openPosition, deps } = await setup();
+    await openPosition(alice, 10n, 4_000n);
+    await oracle.write.setPrice([450n * USD]);
+    await sweep.write.sweep([0n], { account: carol.account }); // swept, maybe decrypted, never finalized
+
+    const [w] = await runRound(deps);
+    assert.deepEqual(w.flagged, [0n]);
+    assert.equal(w.clear, true);
+    assert.equal(w.sweeps, 2); // the open request, then one fresh sweep that returns NONE
+    assert.equal((await sweep.read.openRequest([0n]))[0], false);
   });
 });

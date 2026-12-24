@@ -242,8 +242,8 @@ export default function Page() {
           </tbody>
         </table>
         <p className="muted small">
-          BlindKeeper’s claim: it leaks only what any working liquidation system must leak, that a position was
-          liquidated and when. Decrypted values, ever: the sweep’s <code>pick</code>, the auction’s <code>minBid</code>{' '}
+          BlindKeeper’s claim: it never reveals an amount, a liquidation price or a losing bid. It does reveal which
+          positions are flagged, and when. Decrypted values, ever: the sweep’s <code>pick</code>, the auction’s <code>minBid</code>{' '}
           and <code>winner</code>, and each user’s own balances.
         </p>
       </section>

@@ -12,7 +12,8 @@ which leaks every position's health on every check.
 
 ## Claim
 
-BlindKeeper leaks only what any working liquidation system must leak: **that a position was liquidated, and when.**
+BlindKeeper reveals **which positions are flagged, and when**, and a little about the rest of their page (D-021, D-023). It never
+reveals an amount, a liquidation price or a losing bid.
 
 ## Modules
 
@@ -23,8 +24,9 @@ BlindKeeper leaks only what any working liquidation system must leak: **that a p
   **move zero instead of reverting** when they would leave the position unhealthy (D-011).
 - Per position: encrypted `collateral`, `debt`, `debtScaled = debt * 1e12` (euint128, D-010), and public
   `lastUpdateBlock` and `flagged`.
-- `flag(id, sweepBlock)` is called only by BlindSweep and is ignored when the result is stale. Flagged positions are
-  frozen (D-012).
+- `flag(id, sweepBlock)` is called only by BlindSweep. It flags even if the position changed after the sweep, since
+  `liquidate` re-checks health (D-023). Flagged positions cannot borrow or withdraw, but can deposit and repay
+  (D-012, D-022).
 - `liquidate(id, liquidator, discountBps)` and `unflag(id)` are callable only by the auction (`setAuction`, once).
   `liquidate` pulls the encrypted debt and releases `min(C, D·(1+discount)/P)` collateral only if the debt arrived
   (D-014).
@@ -32,21 +34,24 @@ BlindKeeper leaks only what any working liquidation system must leak: **that a p
 
 ### BlindSweep (`contracts/BlindSweep.sol`)
 
-For a window `start .. start+count-1` (count ≤ 20):
+For a fixed page `start .. start+count-1` (10 to 19 positions, or the whole book if smaller; D-021):
 
 ```
 unhealthy_i = C_i * (P * LT)  <  debtScaled_i                    // ebool, euint128
-pick = NONE
-for i = count-1 down to 0, skipping flagged positions:
-    pick = FHE.select(unhealthy_i, i, pick)                      // lowest unhealthy index wins
+after_j = lowest unhealthy, unflagged index >= j, or NONE     // FHE.select chain, j = count-1 down to 0
+r = 4 encrypted random bits (FHE.randEbool)                     // offset in [0, 16), leaves placed mod count
+from_r = after_{r mod count}                                    // 16-leaf FHE.select tree
+pick = FHE.select(from_r == NONE, after_0, from_r)              // wrap around
 FHE.makePubliclyDecryptable(pick)
 ```
 
 - Only `pick` is made publicly decryptable. It is either the offset of one unhealthy position or `NONE`.
 - The keeper (`bots/keeper`) decrypts `pick` through the relayer and calls `finalize(requestId, cleartext, proof)`.
   That verifies the KMS proof with `FHE.checkSignatures` and flags the position in the market.
-- What leaks per sweep: whether some unflagged position in the window is unhealthy, and which is the lowest-indexed
-  one. A liquidation reveals the same thing anyway.
+- A page has one open request at a time. `sweep` reverts `PageBusy` until someone finalizes it, and anyone may,
+  so a pick that someone decrypts always becomes a public flag (D-023).
+- What leaks per sweep: whether some unflagged position in the page is unhealthy, and which one was picked. Because
+  of the random offset, the pick says little about the other positions. A liquidation reveals the pick anyway.
 
 ### SealedAuction (`contracts/SealedAuction.sol`)
 

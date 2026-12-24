@@ -251,3 +251,54 @@ liquidators.
 (`keccak256(key ‖ "blindkeeper-borrower-i")`), so reruns are idempotent and no new secrets are needed. The deployer
 funds each with 0.01 tBNB for gas. `price:bsc -- <usd>` moves the shared oracle. `verify:bsc` verifies every contract
 using the constructor inputs that `deploy:bsc` now records.
+
+## D-021: Sweeps cover fixed pages (supersedes the free window in D-010)
+
+`sweep(start, count)` let any caller sweep one position and read whether that borrower is healthy, or subtract two
+overlapping windows to get the same answer. `sweep(page)` covers a fixed page of `PAGE_SIZE = 10`. The last page
+absorbs the remainder (10 to 19 positions), so no page is smaller than 10 once the book has 10 positions, and it still
+fits `MAX_BATCH = 20`. Measured at 19 positions: 18,355,248 HCU, depth 1,956,032.
+
+What remains: a pick implies that lower unflagged positions in the page are healthy at that price, and `NONE` implies
+all of them are. A keeper must learn this to stop sweeping.
+
+## D-022: Health is re-checked at settlement; a flagged owner can cure (supersedes the freeze in D-012 and D-015)
+
+The flag is public and can be out of date by the time the auction ends. `liquidate` now evaluates health again under
+encryption at the current price and multiplies it into the payment gate, so a position that is healthy again loses
+nothing and is released. `deposit` and `repay` stay open while flagged; `borrow` and `withdraw` do not. A token
+repayment cannot block liquidation, because the re-check looks at health, not at whether the position changed.
+
+`PositionLiquidated` therefore means the auction was executed, not that value moved. Settle now costs 4,817,354 HCU
+(was 3,831,288); depth is unchanged at 2,634,064.
+
+## D-023: Random-offset pick, one open request per page, no stale-result check (amends D-021, D-022)
+
+Review of D-021 and D-022 found two problems, both reproduced in mock mode.
+
+1. **Reading one borrower.** `sweep` makes `pick` decryptable before `finalize`, and `pick` was the lowest unhealthy
+   index. Anyone could sweep, decrypt and never finalize. A pick of 0 meant "position 0 is unhealthy" with no flag;
+   any other result meant it was healthy. A pick of `j` proved positions `0..j-1` healthy.
+2. **Blocking a page.** `flag` ignored results for positions changed at or after the sweep block. An unhealthy
+   borrower could make an encrypted zero deposit between `sweep` and `finalize` every round. Their pick was always
+   stale, and the keeper never reached the unhealthy positions above them in the page.
+
+Changes:
+
+- **Random offset.** `sweep` computes `after_j`, the lowest unhealthy unflagged index at or after `j`, for every `j`
+  (the same select chain as before, keeping the intermediate values). Four `FHE.randEbool` bits pick `after_r` through
+  a 16-leaf select tree; leaf `i` holds `after_{i mod count}`. If that is `NONE`, the pick wraps around to `after_0`.
+  A pick no longer implies anything certain about lower positions. The offset is not uniform when 16 is not a multiple
+  of the page size (for 10, offsets 0 to 5 are twice as likely as 6 to 9). That is the price of a fixed, small HCU
+  cost: about 1,000,000 HCU per sweep. The largest page (19) now measures 19,366,248 HCU, depth 2,286,032, against
+  the 20,000,000 cap.
+- **One open request per page, no expiry.** `sweep` reverts `PageBusy` while the page's last request is unfinalized.
+  `finalize` stays open to anyone, and the keeper finalizes any open request before it sweeps. So a decrypted pick
+  cannot be read and dropped: it becomes a public flag. A cooldown and an expiry window were considered and left
+  out: the cooldown only delays liquidation, and an expiry would let someone read a pick and wait for it to lapse.
+- **No stale-result check in `flag`.** D-022 made the flag safe to be wrong: `liquidate` re-checks health and moves
+  nothing for a healthy position. So `flag` now flags even if the position changed after the sweep. A borrower who
+  cured in between is flagged anyway and spared at settlement. Until then they cannot borrow or withdraw.
+
+Not changed: `PositionLiquidated` is still emitted when settlement moves nothing (D-022). The demo's Live mode and the
+recorder label it as a liquidation; that is tracked separately.
