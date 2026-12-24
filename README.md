@@ -78,7 +78,8 @@ contracts directly. See [`web/README.md`](web/README.md).
 | `contracts/SealedAuction.sol`                   | Sealed-bid liquidation auction; only `minBid` and `winner` are revealed        |
 | `contracts/public/PublicLend.sol`               | Plaintext twin of the market, for comparison                                   |
 | `contracts/MockOracle.sol`                      | Public price feed, 8 decimals, owner-only `setPrice`                           |
-| `contracts/tokens/ConfidentialUSD.sol` / `…BNB` | `cUSD` / `cBNB`, ERC-7984 demo tokens with a faucet                            |
+| `contracts/tokens/ConfidentialUSD.sol` / `…BNB` | `cUSD` / `cBNB`, ERC-7984 demo tokens with a faucet (cUSD: tests and fallback) |
+| `contracts/mocks/`                              | Local stand-ins for Zama's USDCMock and cUSDCMock, for tests                   |
 | `contracts/spikes/HealthSpike.sol`              | Phase 1 spike of the sweep                                                     |
 | `bots/keeper/`                                  | Keeper: sweep, public decryption through the relayer, finalize                 |
 | `bots/liquidator/`                              | Liquidators: open, bid, reveal, settle, by strategy                            |
@@ -94,7 +95,7 @@ Requires Node.js 22.23.4 or later.
 ```bash
 npm install
 npm run compile
-npm test           # 87 mock-mode tests, including the HCU limit probes
+npm test           # 91 mock-mode tests, including the HCU limit probes
 npm run lint
 npm run build:ts
 ```
@@ -131,8 +132,14 @@ npm run heatmap           # JSON: PublicLend price map vs BlindKeeper flags
 npm run price:bsc -- 540  # crash the shared oracle; watch it in the demo's Live mode
 ```
 
-The liquidator keys need tBNB for gas and auction bonds (0.001 tBNB each by default). They mint their own demo cUSD on
-start.
+On testnet the debt token is **Zama's own cUSDCMock** (`0xbD875FBC6048461f703691793049Da082CeF9e78`), the confidential
+wrapper of USDCMock (`0xF468c93b4F9c5Fc72698d0674B7C5c61ceD124DC`), both 6 decimals. `deploy:bsc` checks it first
+(decimals, 1:1 rate, underlying, not paused) and funds the market by minting USDCMock and wrapping it. The public twin
+lends USDCMock itself, so both markets lend the same dollar. `DEBT_TOKEN=demo` deploys BlindKeeper's own `cUSD`
+instead, in case Zama pauses theirs (D-024). Local tests use `cUSD` and stand-ins in `contracts/mocks/`.
+
+The liquidator keys need tBNB for gas and auction bonds (0.001 tBNB each by default). On start each mints 100,000
+USDCMock and wraps it to cUSDCMock (or uses the demo faucet with `DEBT_TOKEN=demo`).
 
 `npm run spike:bsc` runs the Phase 1 spike: it deploys `HealthSpike`, opens 4 encrypted positions, sweeps, decrypts
 `pick` through the Zama relayer and verifies the KMS proof on chain, printing gas, decryption latency and the live HCU

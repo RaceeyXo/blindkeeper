@@ -49,7 +49,7 @@ when, and who won."
 
 [BscScan: verified contracts and the settle transaction. Then the live URL.]
 
-"Live on BNB Smart Chain testnet, verified, 87 tests. BlindKeeper. Liquidations without the leaks."
+"Live on BNB Smart Chain testnet, verified, 91 tests. BlindKeeper. Liquidations without the leaks."
 
 ## Notes
 

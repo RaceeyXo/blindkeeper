@@ -302,3 +302,36 @@ Changes:
 
 Not changed: `PositionLiquidated` is still emitted when settlement moves nothing (D-022). The demo's Live mode and the
 recorder label it as a liquidation; that is tracked separately.
+
+## D-024: Zama's cUSDCMock is the debt token on BSC testnet
+
+On testnet the market lends Zama's official confidential test token instead of our own `cUSD`, so judges see a token
+they recognise and the demo does not depend on a faucet we wrote.
+
+Checked on 2026-12-24, against Zama's sources and on chain (chain 97):
+
+- **cUSDCMock** `0xbD875FBC6048461f703691793049Da082CeF9e78`. Listed in `zama-ai/protocol-registry` `testnet.md` as
+  `BNB_CONFIDENTIAL_USDC_MOCK`. An upgradeable proxy owned by `0xE3c1b892…8d17` (the registry's BNB testnet DAO);
+  implementation `0xc2200ccd…6795` exposes `wrap`, `unwrap`, `finalizeUnwrap`, `rate`, `underlying`, `setOperator`,
+  `confidentialTransferFrom` and `pause`, and no `mint`. "Confidential USDC (Mock)", 6 decimals, `rate()` 1,
+  `underlying()` USDCMock, not paused.
+- **USDCMock** `0xF468c93b4F9c5Fc72698d0674B7C5c61ceD124DC`. Not in the registry's BSC section (it lists no BSC
+  ERC-20s); listed in Zama's BNB Chain launch post and confirmed as the wrapper's `underlying()`. "USD Coin (Mock)",
+  6 decimals, open `mint(address, uint256)`: an `eth_call` accepts 1,000,000 USDC and reverts at 1,000,000.000001.
+
+How it is used:
+
+- `deploy:bsc` (default `DEBT_TOKEN=zama`) runs `checkDebtToken` before deploying anything, passes cUSDCMock to
+  `LendingMarket` as `debtToken`, and funds the market with `mint` → `approve` → `wrap(market, 1,000,000)`.
+  No contract changed: the market only needs ERC-7984 `confidentialTransfer` / `confidentialTransferFrom`.
+- The public twin lends USDCMock directly, so both markets lend the same dollar; only the visibility differs.
+- Liquidator bots mint 100,000 USDCMock, wrap it, and make the market their operator.
+- `verify:bsc` skips both tokens: they are Zama's and already deployed.
+- Local tests keep `ConfidentialUSD`. `contracts/mocks/MockUSDC.sol` and `MockConfidentialUSDC.sol` (OpenZeppelin's
+  `ERC7984ERC20Wrapper`, plus a pause switch) stand in for Zama's tokens in `test/ZamaDebtToken.ts`, which runs the
+  testnet helpers end to end. Settlement through the wrapper: 4,817,354 HCU, depth 2,634,064, as with `cUSD`.
+
+Risks: anyone can mint USDCMock, which is fine for a demo. Zama's DAO can pause or upgrade cUSDCMock; while paused,
+every market call that moves the debt token reverts (shown in the tests). `DEBT_TOKEN=demo` redeploys with our own
+`cUSD`. BlindKeeper never calls `unwrap`, which would make the unwrapped amount public; only a user's own balance is
+ever decrypted, by that user.
