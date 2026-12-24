@@ -189,12 +189,13 @@ contract LendingMarket is ZamaBscConfig, Ownable {
     // BlindSweep and auction hooks
     // ---------------------------------------------------------------------------------------------------------------
 
-    /// @notice Called by BlindSweep with a verified pick. Ignored (returns false) when the position changed at or
-    ///         after the sweep's block, since the sweep then judged stale data.
+    /// @notice Called by BlindSweep with a verified pick. A flag is not a verdict: `liquidate` re-checks health, so a
+    ///         position that changed after the sweep is flagged anyway and spared at settlement if it is healthy then.
+    ///         (Ignoring "stale" results let an unhealthy borrower block its whole page with a zero deposit; D-023.)
     function flag(uint256 id, uint256 sweepBlock) external returns (bool) {
         if (msg.sender != blindSweep) revert NotBlindSweep();
         Position storage pos = _get(id);
-        if (pos.flagged || pos.lastUpdateBlock >= sweepBlock) return false;
+        if (pos.flagged) return false;
         pos.flagged = true;
         emit PositionFlagged(id, sweepBlock);
         return true;

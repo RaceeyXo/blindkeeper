@@ -47,6 +47,10 @@ void describe('BlindSweep limits', async function () {
     }
 
     assert.ok(one);
+    // The page's open request must be finalized before the next sweep (D-023).
+    const [, , , , handle] = await sweep.read.request([0n]);
+    const d = await fhevm.helpers.decryptPublicUint8WithSignatures({ euint8: handle });
+    await sweep.write.finalize([0n, d.checkSignaturesArgs.abiEncodedCleartexts, d.checkSignaturesArgs.decryptionProof]);
     const full = await sweep.write.sweep([0n]);
     const hcuOne = await fhevm.computeTransactionHCU(one);
     const hcuFull = await fhevm.computeTransactionHCU(full);
@@ -55,7 +59,7 @@ void describe('BlindSweep limits', async function () {
 
     console.log(
       `      sweep(${String(largest)}): gas=${String(receipt.gasUsed)} HCU total=${String(hcuFull.globalHCU)} ` +
-        `depth=${String(hcuFull.maxHCUDepth)}; per position ${String(perPosition)} HCU`,
+        `depth=${String(hcuFull.maxHCUDepth)}; per position ${String(perPosition)} HCU (incl. random offset)`,
     );
     assert.ok(hcuFull.globalHCU <= MAX_HCU_PER_TX);
     assert.ok(hcuFull.maxHCUDepth <= MAX_HCU_DEPTH_PER_TX);

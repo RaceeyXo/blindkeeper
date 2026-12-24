@@ -30,6 +30,8 @@ export interface FinalizeResult {
 export interface KeeperDeps {
   positionCount(): Promise<bigint>;
   pageSize(): Promise<number>;
+  /** The page's unfinalized request (anyone's), or null. BlindSweep refuses a new sweep of the page until it is finalized. */
+  openRequest(page: bigint): Promise<SweepRequest | null>;
   sweep(page: bigint): Promise<SweepRequest>;
   decryptPick(pickHandle: Hex): Promise<PickDecryption>;
   finalize(requestId: bigint, decryption: PickDecryption): Promise<FinalizeResult>;
@@ -43,7 +45,7 @@ export interface WindowResult {
   flagged: bigint[];
   /** Number of sweep transactions used. */
   sweeps: number;
-  /** True if the last pick was NONE (window clear) rather than a stale result or the iteration cap. */
+  /** True if the last pick was NONE (window clear) rather than an unflagged pick or the iteration cap. */
   clear: boolean;
 }
 
@@ -58,31 +60,37 @@ export function pages(n: bigint, pageSize: number): [bigint, bigint][] {
   return out;
 }
 
-/** One sweep -> public decryption -> finalize cycle. */
+/**
+ * One sweep -> public decryption -> finalize cycle. If someone else left the page's last request open, finalize that
+ * one instead: it may already have been decrypted, and finalizing it turns that pick into a public flag (D-023).
+ */
 export async function sweepOnce(deps: KeeperDeps, page: bigint) {
-  const req = await deps.sweep(page);
+  const open = await deps.openRequest(page);
+  if (open !== null) deps.log?.(`page ${String(page)}: finalizing open request ${String(open.requestId)}`);
+  const req = open ?? (await deps.sweep(page));
   const decryption = await deps.decryptPick(req.pickHandle);
   const result = await deps.finalize(req.requestId, decryption);
   return { ...req, pick: decryption.pick, ...result };
 }
 
 /**
- * Sweeps a window until it is clear. Flagged positions are skipped by BlindSweep, so each flag lets the next sweep
- * surface the next unhealthy position. Stops on NONE, on a stale result (not flagged), or after `maxSweeps`.
+ * Sweeps a page until it is clear. Flagged positions are skipped by BlindSweep, so each flag lets the next sweep
+ * surface another unhealthy position (picked from an encrypted random offset, so not in index order). Stops on NONE,
+ * on a pick that was not flagged (an old open request whose position was flagged since), or after `maxSweeps`.
  */
 export async function sweepWindow(
   deps: KeeperDeps,
   page: bigint,
   start: bigint,
   count: bigint,
-  maxSweeps = Number(count) + 1,
+  maxSweeps = Number(count) + 2, // + an open request left by someone else, + the final NONE
 ): Promise<WindowResult> {
   const flagged: bigint[] = [];
   for (let sweeps = 1; sweeps <= maxSweeps; sweeps++) {
     const r = await sweepOnce(deps, page);
     if (r.pick === NONE) return { start, count, flagged, sweeps, clear: true };
     if (!r.flagged || r.positionId === null) {
-      deps.log?.(`window ${String(start)}+${String(count)}: pick ${String(r.pick)} was stale, retry next round`);
+      deps.log?.(`window ${String(start)}+${String(count)}: pick ${String(r.pick)} not flagged, retry next round`);
       return { start, count, flagged, sweeps, clear: false };
     }
     deps.log?.(`window ${String(start)}+${String(count)}: flagged position ${String(r.positionId)}`);

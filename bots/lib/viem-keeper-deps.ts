@@ -55,6 +55,12 @@ export function viemKeeperDeps(opts: {
     async pageSize() {
       return Number(await read('PAGE_SIZE'));
     },
+    async openRequest(page) {
+      const [open, requestId] = (await read('openRequest', [page])) as [boolean, bigint];
+      if (!open) return null;
+      const [, , , , pickHandle] = (await read('request', [requestId])) as [bigint, bigint, bigint, boolean, Hex];
+      return { requestId, pickHandle };
+    },
     async sweep(page) {
       const receipt = await send('sweep', [page]);
       const events = parseEventLogs({ abi, logs: receipt.logs, eventName: 'SweepRequested' });
