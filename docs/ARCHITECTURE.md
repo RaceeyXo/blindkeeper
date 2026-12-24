@@ -20,6 +20,7 @@ reveals an amount, a liquidation price or a losing bid.
 ### LendingMarket (`contracts/LendingMarket.sol`)
 
 - One market: collateral cBNB, debt cUSD (both ERC-7984, `euint64` balances, 6 decimals). One position per address.
+  On BSC testnet the debt token is Zama's cUSDCMock, the ERC-7984 wrapper of USDCMock (D-024).
 - Encrypted `deposit`, `withdraw`, `borrow`, `repay`. Borrow and withdraw are health-checked under encryption and
   **move zero instead of reverting** when they would leave the position unhealthy (D-011).
 - Per position: encrypted `collateral`, `debt`, `debtScaled = debt * 1e12` (euint128, D-010), and public
